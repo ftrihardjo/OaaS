@@ -35,6 +35,7 @@ dependencies = [
     "taskiq-redis>=1.1.2",
     "taskiq-aio-pika>=0.4.3",
     "user-agents>=2.2.0",
+    "pytest>=9.0.3",
 ]
 
 [project.optional-dependencies]
@@ -63,9 +64,10 @@ asyncio_mode = "auto"
 addopts = ["-v", "--strict-markers", "--tb=short"]
 markers = [
     "unit: Unit tests that don't require external dependencies",
-    "integration: Integration tests that may require external services",
+    "integration: needs the solver or external services",
     "asyncio: Tests that use asyncio",
-    "slow: marks tests as slow running",
+    "slow: tests that take >1s",
+    "solver: exercises the pinned MILP stack"
 ]
 
 [tool.mypy]
@@ -143,3 +145,8 @@ extend-select = ["UP006", "UP007", "UP035", "UP039", "PLC0415"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["src"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]
