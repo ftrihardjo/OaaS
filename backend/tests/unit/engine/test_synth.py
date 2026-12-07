@@ -169,8 +169,15 @@ def test_simulate_history_is_deterministic_integral_and_non_negative(seed, days)
         assert a[k].shape == (days,) and a[k].dtype.kind in "iu" and np.all(a[k] >= 0)
     np.testing.assert_array_equal(simulate_history(m, days, seed=123)[m.skus[0]],
                                   simulate_history(m, days, seed=123)[m.skus[0]])
-    assert not np.array_equal(a[m.skus[0]], simulate_history(m, days, seed=m.seed + 2)[m.skus[0]])
+    # seed-sensitivity moved out: an all-zero intermittent week is seed-insensitive by nature
 
+
+def test_simulate_history_is_seed_sensitive_on_a_non_degenerate_series():
+    m = three_sku_two_supplier()          # lognormal means 3/1/8 -> never all-zero
+    a, b = simulate_history(m, 60, seed=7), simulate_history(m, 60, seed=8)
+    assert np.any(a["C"] > 0)
+    assert not np.array_equal(a["C"], b["C"])
+    
 
 def test_history_carries_the_weekday_pattern():
     m = three_sku_two_supplier()

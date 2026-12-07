@@ -222,3 +222,34 @@ def test_every_option_including_null_has_aligned_scenario_arrays(perishable):
             assert o.scenario_sold.shape == (scn.n_scenarios,)
         assert np.all(so.options[0].scenario_margin == 0.0)
         assert so.options[0].sell_through_r is None
+
+
+def test_weeks_must_be_positive():
+    m, scn = _case()
+    key = scn.keys[0]
+    with pytest.raises(ValueError, match="weeks"):
+        sku_options(scn, key, m.economics[key], m.supply[key],
+                    m.suppliers[m.supply[key].supplier], weeks=0, review_days=m.review_days)
+
+
+def test_unknown_tier_basis_is_rejected():
+    m, scn = _case()
+    key = scn.keys[0]
+    with pytest.raises(ValueError, match="tier basis"):
+        sku_options(scn, key, m.economics[key], m.supply[key],
+                    m.suppliers[m.supply[key].supplier], weeks=WEEKS,
+                    review_days=m.review_days, tier_basis="volume")
+
+
+def test_a_zero_cap_yields_only_the_null_option():
+    """CR ~ 0.001 with a huge inventory position puts S* below ip, so cap = 0 and only null remains."""
+    from src.engine.contracts import SkuEconomics, SkuSupply, SupplierTerms
+    from src.engine.synth import lognormal_qf
+    m, scn = _case()
+    key = scn.keys[0]
+    econ = SkuEconomics(price=10.0, unit_cost=9.99, leftover_value=0.0, inventory_position=100.0)
+    so = sku_options(scn, key, econ, SkuSupply(key, "S1", moq=0, case_pack=1),
+                     SupplierTerms("S1", mov=0.0, lead_time=lognormal_qf(10.0, 3.0)),
+                     weeks=WEEKS, review_days=m.review_days)
+    assert len(so.options) == 1 and so.options[0].is_null and so.cap == 0
+    assert any("cap is zero" in d for d in so.diagnostics)

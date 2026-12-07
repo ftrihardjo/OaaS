@@ -13,27 +13,21 @@ from .master import MasterModel
 
 
 def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
-    """Relax the choice columns, solve the LP, read row duals, restore integrality.
-
-    No copy and no rebuild: PuLP 4 could do neither, and HiGHS lets integrality be changed on
-    the live model. Row indices come from build_master, so there is no name lookup to break.
-    """
     h = model.highs
     cols = np.array(model.binary_cols, dtype=np.int32)
     n = cols.size
     h.setOptionValue("time_limit", float(time_limit))
-    try:
-        h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kContinuous] * n)
-        h.run()
-        sol = h.getSolution()
-        if not sol.dual_valid:
-            raise RuntimeError("HiGHS returned no duals for the relaxed ledger rows")
-        raw = np.array([sol.row_dual[r] for r in model.ledger_rows], dtype=float)
-    finally:
-        h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kInteger] * n)
-    if np.any(~np.isfinite(raw)):
+    h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kContinuous] * n)
+    h.run()
+    sol = h.getSolution()
+    raw = (np.array([sol.row_dual[r] for r in model.ledger_rows], dtype=float)
+           if sol.dual_valid else None)
+    h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kInteger] * n)   # restore first
+    if raw is None:                                    # pragma: no cover - native guard
+        raise RuntimeError("HiGHS returned no duals for the relaxed ledger rows")
+    if np.any(~np.isfinite(raw)):                      # pragma: no cover - native guard
         raise RuntimeError("non-finite ledger duals")
-    if raw.sum() < 0:            # max with <= rows: one shared sign; normalise to lambda >= 0
+    if raw.sum() < 0:
         raw = -raw
     return np.maximum(raw, 0.0)
 

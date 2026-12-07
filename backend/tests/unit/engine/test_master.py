@@ -8,11 +8,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from src.engine.ledger import baseline_receipts, build_ledger
+from src.engine.ledger import baseline_receipts, build_ledger, CashLedger
 from src.engine.milp.duals import early_payment_premium, ledger_duals, payment_prices, reduced_costs
 from src.engine.milp.master import build_master, solve_master
 from src.engine.options import generate_options
 from src.engine.synth import make_merchant
+from src.engine.contracts import PlanStatus
 
 pytestmark = pytest.mark.solver
 WEEKS = 4
@@ -122,3 +123,52 @@ def test_a_tighter_cash_ledger_cannot_raise_the_objective():
     a = solve_master(build_master(opts, m.suppliers, led, scn.weights))
     b = solve_master(build_master(opts, m.suppliers, tight, scn.weights))
     assert b.objective <= a.objective + 1e-6
+
+
+def test_an_infeasible_ledger_reports_infeasible_not_a_plan():
+    """Even the null option needs capacity >= 0: a merchant already short cannot be planned."""
+    m, scn, opts, led = _instance()
+    broke = CashLedger(np.full(WEEKS, -1.0), led.receipts_q, led.payables_cum,
+                       led.opening_cash, led.min_balance, led.kappa)
+    plan = solve_master(build_master(opts, m.suppliers, broke, scn.weights))
+    assert plan.status is PlanStatus.INFEASIBLE and not plan.chosen
+
+
+def test_a_volume_cap_cannot_raise_the_objective():
+    m, scn, opts, led = _instance()
+    free = solve_master(build_master(opts, m.suppliers, led, scn.weights))
+    capped = solve_master(build_master(opts, m.suppliers, led, scn.weights, volume_cap=0.0))
+    assert capped.objective <= free.objective + 1e-6
+    assert all(o.vol == 0.0 for o in capped.chosen.values())
+
+
+def test_a_cvar_floor_cannot_raise_the_objective():
+    m, scn, opts, led = _instance()
+    free = solve_master(build_master(opts, m.suppliers, led, scn.weights))
+    guarded = solve_master(build_master(opts, m.suppliers, led, scn.weights,
+                                        cvar_floor=0.0, cvar_alpha=0.90))
+    assert guarded.objective <= free.objective + 1e-6      # null has CVaR 0, so still feasible
+
+
+def test_a_sell_through_target_is_soft_and_budgeted():
+    m, scn, opts, led = _instance()
+    plan = solve_master(build_master(opts, m.suppliers, led, scn.weights,
+                                     sell_through_target=0.99, sell_through_budget=0.0))
+    assert plan.status in (PlanStatus.OPTIMAL, PlanStatus.FEASIBLE)
+
+
+def test_a_service_floor_is_soft_and_penalised():
+    m, scn, opts, led = _instance()
+    free = solve_master(build_master(opts, m.suppliers, led, scn.weights))
+    penalised = solve_master(build_master(opts, m.suppliers, led, scn.weights,
+                                          service_floor={k: 0.99 for k in opts},
+                                          service_penalty={k: 1e4 for k in opts}))
+    assert penalised.objective <= free.objective + 1e-6
+
+
+def test_an_infeasible_ledger_reports_infeasible_not_a_plan():
+    m, scn, opts, led = _instance()
+    broke = CashLedger(np.full(WEEKS, -1.0), led.receipts_q, led.payables_cum,
+                       led.opening_cash, led.min_balance, led.kappa)
+    plan = solve_master(build_master(opts, m.suppliers, broke, scn.weights))
+    assert plan.status is PlanStatus.INFEASIBLE and not plan.chosen

@@ -5,10 +5,10 @@ import numpy as np
 import pytest
 from hypothesis import given, settings, strategies as st
 
-from src.engine.contracts import CashInputs, Option, ScenarioSet
+from src.engine.contracts import CashInputs, Option
 from src.engine.ledger import (baseline_receipts, build_ledger, cumulative_receipt_quantiles,
-                               is_feasible, remaining_capacity, weighted_quantile)
-from src.engine.quantile import DEFAULT_LEVELS, QuantileFunction
+                               is_feasible, remaining_capacity, weighted_quantile, CashLedger)
+from src.engine.quantile import DEFAULT_LEVELS
 from src.engine.synth import make_merchant
 
 finite = dict(allow_nan=False, allow_infinity=False)
@@ -140,3 +140,34 @@ def test_receipts_must_match_the_payables_horizon():
     m, _ = _merchant()
     with pytest.raises(ValueError, match="matching the payables horizon"):
         build_ledger(m.cash, np.zeros((3, 2)), np.full(3, 1 / 3), 0.2)
+
+
+@pytest.mark.parametrize("x,w", [(np.array([1.0, 2.0]), np.array([0.5])),
+                                 (np.array([]), np.array([]))])
+def test_weighted_quantile_rejects_mismatched_or_empty_inputs(x, w):
+    with pytest.raises(ValueError, match="non-empty"):
+        weighted_quantile(x, w, 0.5)
+
+
+def test_weighted_quantile_rejects_negative_weights():
+    with pytest.raises(ValueError, match="non-negative"):
+        weighted_quantile(np.array([1.0, 2.0]), np.array([1.5, -0.5]), 0.5)
+
+
+@pytest.mark.parametrize("weeks,lag,dpw", [(0, 0, 7), (4, -1, 7), (4, 0, 0)])
+def test_baseline_receipts_rejects_bad_horizon_or_lag(weeks, lag, dpw):
+    m, scn = _merchant()
+    with pytest.raises(ValueError):
+        baseline_receipts(scn, m.economics, weeks=weeks, collection_lag_weeks=lag,
+                          days_per_week=dpw)
+
+
+@pytest.mark.parametrize("cap,rec,pay", [
+    (np.zeros((2, 3)), np.zeros(3), np.zeros(3)),
+    (np.array([1.0, np.nan]), np.zeros(2), np.zeros(2)),
+    (np.zeros(3), np.zeros(2), np.zeros(3)),
+    (np.array([]), np.array([]), np.array([])),
+])
+def test_cash_ledger_rejects_malformed_arrays(cap, rec, pay):
+    with pytest.raises(ValueError):
+        CashLedger(cap, rec, pay, 0.0, 0.0, 0.2)
