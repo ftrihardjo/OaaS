@@ -1,0 +1,109 @@
+"""Ablation tests for the master MILP (blueprint §12.3, §12.9).
+
+These are the load-bearing tests: a missing row produces a plan that looks optimal and is not
+feasible. Each ablation removes one row and asserts the bug it prevents actually reappears.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from src.engine.ledger import baseline_receipts, build_ledger
+from src.engine.milp.duals import early_payment_premium, ledger_duals, payment_prices, reduced_costs
+from src.engine.milp.master import build_master, solve_master
+from src.engine.options import generate_options
+from src.engine.synth import make_merchant
+
+pytestmark = pytest.mark.solver
+WEEKS = 4
+
+
+def _instance(seed=0, n_skus=3):
+    m = make_merchant(n_skus, 2, seed=seed, weeks=WEEKS)
+    scn = m.make_scenarios(n_scenarios=32)
+    opts = generate_options(scn, m.economics, m.supply, m.suppliers, weeks=WEEKS,
+                            shelf=m.shelf, lots=m.lots, review_days=m.review_days)
+    led = build_ledger(m.cash, baseline_receipts(scn, m.economics, weeks=WEEKS), scn.weights, 0.2)
+    return m, scn, opts, led
+
+
+def _supplier_spend(plan, m):
+    out: dict[str, float] = {}
+    for o in plan.chosen.values():
+        if o.supplier:
+            out[o.supplier] = out.get(o.supplier, 0.0) + o.spend
+    return out
+
+
+def test_one_option_per_sku_and_the_ledger_is_respected():
+    m, scn, opts, led = _instance()
+    plan = solve_master(build_master(opts, m.suppliers, led, scn.weights))
+    assert set(plan.chosen) == set(opts)
+    spend = np.zeros(WEEKS)
+    for o in plan.chosen.values():
+        spend += o.cash
+    assert np.all(np.cumsum(spend) <= led.capacity + 1e-6)
+
+
+def test_removing_the_supplier_link_admits_a_plan_below_mov():
+    """§12.9 ablation: without (4), z_s can stay 0 while options are bought, so MOV never binds."""
+    m, scn, opts, led = _instance()
+    tight = solve_master(build_master(opts, m.suppliers, led, scn.weights))
+    loose = solve_master(build_master(opts, m.suppliers, led, scn.weights, link_suppliers=False))
+    assert loose.objective >= tight.objective - 1e-6
+    spend = _supplier_spend(loose, m)
+    assert any(v < m.suppliers[s].mov - 1e-6 for s, v in spend.items() if m.suppliers[s].mov > 0)
+
+
+def test_removing_the_tier_row_takes_a_discount_it_did_not_earn():
+    """§12.9 ablation: without (6), a discounted option is chosen below its qualifying volume."""
+    m, scn, opts, led = _instance()
+    loose = solve_master(build_master(opts, m.suppliers, led, scn.weights, enforce_tiers=False))
+    qual: dict[str, float] = {}
+    for o in loose.chosen.values():
+        if o.supplier:
+            qual[o.supplier] = qual.get(o.supplier, 0.0) + o.qual
+    cheated = [o for o in loose.chosen.values()
+               if o.supplier and o.tier and
+               qual[o.supplier] < m.suppliers[o.supplier].tiers[o.tier].min_qualifying - 1e-6]
+    assert cheated, "the ablation must actually admit an unearned discount"
+
+
+def test_the_fee_must_be_paid_in_cash_not_only_in_the_objective():
+    """Finding: the blueprint charges F_s only in the objective, so the ledger never sees it."""
+    m, scn, opts, led = _instance()
+    honest = solve_master(build_master(opts, m.suppliers, led, scn.weights, fee_in_ledger=True))
+    blind = solve_master(build_master(opts, m.suppliers, led, scn.weights, fee_in_ledger=False))
+    assert blind.objective >= honest.objective - 1e-6      # ignoring cash buys more
+
+
+def test_ledger_duals_give_a_non_increasing_price_of_cash():
+    m, scn, opts, led = _instance()
+    model = build_master(opts, m.suppliers, led, scn.weights)
+    lam = ledger_duals(model)
+    assert lam.shape == (WEEKS,) and np.all(lam >= 0.0)
+    big = payment_prices(lam)
+    assert np.all(np.diff(big) <= 1e-9)
+    np.testing.assert_allclose(-np.diff(big), lam[:-1], atol=1e-9)
+    assert big[0] == pytest.approx(lam.sum())
+    for te in range(WEEKS - 1):
+        assert early_payment_premium(lam, te, WEEKS - 1) == pytest.approx(big[te] - big[WEEKS - 1])
+
+
+def test_reduced_costs_agree_with_the_option_helper():
+    from src.engine.options import reduced_cost
+    m, scn, opts, led = _instance()
+    model = build_master(opts, m.suppliers, led, scn.weights)
+    big = payment_prices(ledger_duals(model))
+    for (k, j), rc in reduced_costs(model, big).items():
+        assert rc == pytest.approx(reduced_cost(model.options[k][j], big), rel=1e-9, abs=1e-9)
+
+
+def test_a_tighter_cash_ledger_cannot_raise_the_objective():
+    m, scn, opts, led = _instance()
+    from src.engine.ledger import CashLedger
+    tight = CashLedger(led.capacity * 0.5, led.receipts_q, led.payables_cum,
+                       led.opening_cash, led.min_balance, led.kappa)
+    a = solve_master(build_master(opts, m.suppliers, led, scn.weights))
+    b = solve_master(build_master(opts, m.suppliers, tight, scn.weights))
+    assert b.objective <= a.objective + 1e-6

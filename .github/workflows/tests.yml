@@ -18,10 +18,10 @@ jobs:
           cache-dependency-glob: uv.lock
 
       - name: Set up Python
-        run: uv python install 3.11
+        run: uv python install 3.13
 
       - name: Sync workspace
-        run: uv sync --all-packages --all-extras --locked --python 3.11
+        run: uv sync --all-packages --all-extras --locked --python 3.13
 
       - name: Pytest (backend)
         # --no-sync skips uv run's implicit sync: the step above already installed
@@ -59,10 +59,10 @@ jobs:
           cache-dependency-glob: uv.lock
 
       - name: Set up Python
-        run: uv python install 3.11
+        run: uv python install 3.13
 
       - name: Sync workspace
-        run: uv sync --all-packages --all-extras --locked --python 3.11
+        run: uv sync --all-packages --all-extras --locked --python 3.13
 
       - name: Removal drill
         run: uv run --no-sync python tools/removal_drill.py ${{ matrix.preset }}
