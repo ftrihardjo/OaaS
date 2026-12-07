@@ -178,17 +178,6 @@ def test_instances_are_immutable_value_objects():
 
 
 # ------------------------------------------------------------------ vincentize
-@NO_DEADLINE
-@given(st.lists(quantile_functions(), min_size=1, max_size=4), st.data())
-def test_vincentize_is_the_weighted_average_of_ppf_and_monotone(qfs, data):
-    w = data.draw(st.lists(st.floats(0.0, 10.0, **finite), min_size=len(qfs), max_size=len(qfs)).filter(lambda x: sum(x) > 1e-3))
-    v = vincentize(qfs, w)
-    grid = np.unique(np.concatenate([q.levels for q in qfs]))
-    expect = sum(wi * q.ppf(grid) for wi, q in zip(np.array(w) / sum(w), qfs))
-    scale = max(1.0, max(float(np.max(q.values)) for q in qfs))          # snapping tolerance is 1e-12 x scale
-    assert np.allclose(v.ppf(grid), expect, rtol=1e-9, atol=2e-12 * scale)
-    assert np.all(np.diff(v.ppf(np.linspace(0, 1, 500))) >= -1e-9)    # still a valid quantile function
-
 
 @NO_DEADLINE
 @given(quantile_functions(), st.integers(1, 5))
@@ -400,3 +389,39 @@ def test_from_samples_rejects_empty_input():
     for empty in ([], np.array([]), np.zeros((0, 3))):
         with pytest.raises(ValueError, match="at least one sample"):
             QuantileFunction.from_samples(empty)
+
+
+@NO_DEADLINE
+@given(st.lists(quantile_functions(), min_size=1, max_size=4), st.data())
+def test_vincentize_averages_ppf_exactly_on_the_knot_span(qfs, data):
+    """Vincentization averages quantile VALUES on the union grid, so the identity is exact on
+    [min(levels), max(levels)] of the POSITIVE-weight members. Outside it the anchors are
+    re-derived from the averaged first/last segment slopes, which is not the average of the
+    inputs' anchors (see the tail pin below)."""
+    w = np.array(data.draw(st.lists(st.floats(0.0, 1.0, **finite),
+                                    min_size=len(qfs), max_size=len(qfs))))
+    assume(w.sum() > 0)
+    w = w / w.sum()
+    v = vincentize(qfs, w)
+    kept = [q for q, wi in zip(qfs, w) if wi > 0]
+    wk = w[w > 0]
+    grid = np.unique(np.concatenate([q.levels for q in kept]))
+    u = np.linspace(grid[0], grid[-1], 61)
+    expect = sum(wi * q.ppf(u) for q, wi in zip(kept, wk))
+    scale = max(1.0, float(np.max(np.abs(expect))))
+    assert np.allclose(v.ppf(u), expect, rtol=1e-9, atol=2e-12 * scale)
+    assert np.all(np.diff(v.ppf(np.linspace(0, 1, 201))) >= -1e-12)
+
+
+def test_vincentize_re_extrapolates_tails_instead_of_averaging_anchors():
+    """FINDING (§4.2): the lower anchor comes from the first averaged segment's slope, so it is
+    NOT sum_i w_i * a0_i. Here the true average as u -> 0 is 0.5 but vincentize gives 0.0.
+    The same can happen at the upper anchor when inputs have different level grids."""
+    flat_one = make_qf([1 / 3, 2 / 3], [1.0, 1.0])
+    ramp = make_qf([0.25, 0.5, 0.75], [0.0, 1.0, 1.0])
+    v = vincentize([flat_one, ramp], [0.5, 0.5])
+    assert float(flat_one.ppf(0.0)) == 1.0 and float(ramp.ppf(0.0)) == 0.0
+    assert float(v.ppf(0.0)) == 0.0                     # re-extrapolated, not 0.5
+    u = np.linspace(0.25, 0.75, 21)
+    np.testing.assert_allclose(v.ppf(u), 0.5 * flat_one.ppf(u) + 0.5 * ramp.ppf(u),
+                               rtol=1e-9, atol=1e-12)

@@ -421,12 +421,15 @@ def test_empty_portfolio_falls_back_to_the_documented_defaults():
 
 def test_identical_receipts_have_zero_mad_and_are_never_trimmed():
     """The robust z-score divides by the MAD. With >= 8 identical receipts the MAD is 0, so
-    trimming must be skipped rather than dividing by zero — and it stays skipped even with a
-    wild value alongside, because the median absolute deviation is still 0. That is the documented
-    limit of the guard, not a bug."""
+    trimming is skipped — and stays skipped with a wild value alongside, because the median
+    absolute deviation is still 0. Documented limit of the guard, not a bug."""
     x = np.full(12, 10.0)
     f = fit_lead_time(x, outlier_z=4.0)
     assert f.n_dropped == 0 and f.n_obs == 12
-    assert f.mean_days == pytest.approx(10.0, rel=1e-4)
+    # Zero empirical dispersion pins cv at its floor; the log-location MLE matches the geometric
+    # mean, so the fitted arithmetic mean is 10 * exp(s^2/2), not 10.
+    s2 = float(np.log1p(CV_BOUNDS[0] ** 2))
+    assert f.cv == pytest.approx(CV_BOUNDS[0], rel=1e-6)
+    assert f.mean_days == pytest.approx(10.0 * np.exp(0.5 * s2), rel=1e-6)
     g = fit_lead_time(np.append(x, 1000.0), outlier_z=4.0)
     assert g.n_dropped == 0 and g.n_obs == 13      # MAD still 0 -> the outlier survives
