@@ -39,4 +39,5 @@ known-first-party = ["src", "scripts"]
 [dependency-groups]
 dev = [
     "hypothesis>=6.170.23",
+    "pytest-cov>=7.1.0",
 ]
