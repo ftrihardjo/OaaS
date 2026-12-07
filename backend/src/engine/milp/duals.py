@@ -26,6 +26,10 @@ def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
     if cls is None:
         raise RuntimeError("this PuLP exposes no HiGHS solver class")
     lp.prob.solve(cls(msg=False, timeLimit=time_limit))
+    bad = [type(c).__name__ for c in lp.ledger_rows if not hasattr(c, "pi")]
+    if bad:
+        raise TypeError(f"ledger_rows holds {bad}, not LpConstraint; build_master must construct "
+                        f"rows with pulp.LpConstraint(...)")
     raw = np.array([c.pi for c in lp.ledger_rows], dtype=float)
     if np.any(~np.isfinite(raw)):
         raise RuntimeError("solver returned no duals for the ledger rows; use the highspy mirror")

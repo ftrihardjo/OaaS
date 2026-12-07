@@ -93,10 +93,11 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
         if fee_in_ledger:
             lhs += pulp.lpSum(suppliers[s].fixed_fee * z[s]
                               for s in used if suppliers[s].payment_term_weeks <= t)
-        c = lhs <= float(ledger.capacity[t])
-        c.name = f"ledger_{t}"
-        p += c                        # addConstraint keeps the name and the object identity
-        rows.append(c)
+        con = pulp.LpConstraint(lhs - float(ledger.capacity[t]),
+                                sense=pulp.LpConstraintLE,
+                                name=f"ledger_{t}", rhs=0.0)
+        p += con
+        rows.append(con)
 
     for k in keys:                                                     # (3)
         beta = (service_floor or {}).get(k)
@@ -147,14 +148,7 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
             p += sold >= sell_through_target * stock - big_m * chi[r], f"sellthrough_{r}"
         p += pulp.lpSum(float(p_w[r]) * chi[r] for r in range(R)) <= sell_through_budget, "st_budget"
 
-    rebuild = partial(build_master, opts, suppliers, ledger, scenario_weights,
-                      service_floor=service_floor, service_penalty=service_penalty,
-                      volume_cap=volume_cap, cvar_floor=cvar_floor, cvar_alpha=cvar_alpha,
-                      sell_through_target=sell_through_target,
-                      sell_through_budget=sell_through_budget,
-                      link_suppliers=link_suppliers, enforce_tiers=enforce_tiers,
-                      fee_in_ledger=fee_in_ledger, relax=True)
-    return MasterModel(p, w, z, y, tuple(rows), {k: opts[k].options for k in keys}, W, rebuild)
+    return MasterModel(p, w, z, y, tuple(rows), {k: opts[k].options for k in keys}, W)
 
 
 def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0.01,
