@@ -67,10 +67,16 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
     y = {(s, t): _var(p, f"y_{s}_{t}") for s in used for t in range(len(suppliers[s].tiers))}
     sigma = {k: _var(p, f"sigma_{k}", low=0.0, up=None, cat="Continuous") for k in keys}
 
+    chi = ([_var(p, f"st_chi_{r}") for r in range(p_w.size)]
+           if sell_through_target is not None else [])
+    st_pen = pulp.lpSum(1e3 * float(p_w[r]) * chi[r] for r in range(len(chi)))
+
     fee = pulp.lpSum(suppliers[s].fixed_fee * z[s] for s in used)
     pen = pulp.lpSum((service_penalty or {}).get(k, 0.0) * sigma[k] for k in keys)
-    p += pulp.lpSum(opts[k].options[j].value * w[k, j] for k in keys for j in range(len(opts[k].options))) - fee - pen
-
+    p += (pulp.lpSum(opts[k].options[j].value * w[k, j]
+                     for k in keys for j in range(len(opts[k].options)))
+          - fee - pen - st_pen)
+    
     for k in keys:                                                     # (1)
         p += pulp.lpSum(w[k, j] for j in range(len(opts[k].options))) == 1, f"choice_{k}"
 
@@ -82,9 +88,9 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
             lhs += pulp.lpSum(suppliers[s].fixed_fee * z[s]
                               for s in used if suppliers[s].payment_term_weeks <= t)
         c = lhs <= float(ledger.capacity[t])
-        name = f"ledger_{t}"
-        p += c, name
-        rows.append(p.constraints[name])
+        c.name = f"ledger_{t}"
+        p += c                        # addConstraint keeps the name and the object identity
+        rows.append(c)
 
     for k in keys:                                                     # (3)
         beta = (service_floor or {}).get(k)
@@ -126,7 +132,6 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
 
     if sell_through_target is not None:                                # (10)
         R = p_w.size
-        chi = [_var(p, f"st_chi_{r}") for r in range(R)]
         big_m = float(sum(so.cap for so in opts.values())) * sell_through_target + 1.0
         for r in range(R):
             sold = pulp.lpSum(float(opts[k].options[j].scenario_sold[r]) * w[k, j]
@@ -135,7 +140,6 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
                                for k in keys for j in range(len(opts[k].options)))
             p += sold >= sell_through_target * stock - big_m * chi[r], f"sellthrough_{r}"
         p += pulp.lpSum(float(p_w[r]) * chi[r] for r in range(R)) <= sell_through_budget, "st_budget"
-        p.objective -= pulp.lpSum(1e3 * float(p_w[r]) * chi[r] for r in range(R))
 
     return MasterModel(p, w, z, y, tuple(rows), {k: opts[k].options for k in keys}, W)
 
