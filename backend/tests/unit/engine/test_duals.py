@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from hypothesis import given, settings, strategies as st
 
-from src.engine.contracts import Option
+from src.engine.contracts import Option, PlanStatus
 from src.engine.ledger import CashLedger, baseline_receipts, build_ledger
 from src.engine.milp.duals import (early_payment_premium, ledger_duals, payment_prices,
                                    reduced_costs)
@@ -130,15 +130,12 @@ def test_ledger_duals_are_one_non_negative_price_per_week():
 
 
 @pytest.mark.solver
-def test_relaxing_for_duals_does_not_mutate_the_master():
-    """LpProblem.copy() shares LpVariable objects in some PuLP versions. If it does, setting
-    cat=Continuous on the copy silently turns the master into an LP and the plan is fractional."""
+def test_relaxing_for_duals_restores_integrality():
     m, scn, opts, led = _instance()
     model = build_master(opts, m.suppliers, led, scn.weights)
-    before = {v.name: (v.cat, v.lowBound, v.upBound) for v in model.prob.variables()}
+    before = model.highs.getLp().integrality_
     ledger_duals(model)
-    after = {v.name: (v.cat, v.lowBound, v.upBound) for v in model.prob.variables()}
-    assert before == after
+    assert list(model.highs.getLp().integrality_) == list(before)
 
 
 @pytest.mark.solver
@@ -150,7 +147,7 @@ def test_the_lagrangian_bound_from_the_duals_caps_the_integer_optimum():
     model = build_master(opts, m.suppliers, led, scn.weights)
     plan = solve_master(model)
     lam = ledger_duals(model)
-    rc = reduced_costs(model, lam)
+    rc = reduced_costs(model, payment_prices(lam))
     best = sum(max(rc[k, j] for j in range(len(opts[k].options))) for k in opts)
     bound = float(np.dot(lam, led.capacity)) + best
     assert plan.objective <= bound + 1e-6
@@ -162,7 +159,7 @@ def test_abundant_cash_has_zero_price_and_reduced_costs_equal_values():
     model = build_master(opts, m.suppliers, led, scn.weights)
     lam = ledger_duals(model)
     np.testing.assert_allclose(lam, np.zeros(WEEKS), atol=1e-9)
-    for (k, j), v in reduced_costs(model, lam).items():
+    for (k, j), v in reduced_costs(model, payment_prices(lam)).items():
         assert v == pytest.approx(model.options[k][j].value, abs=1e-9)
 
 
@@ -184,8 +181,50 @@ def test_reduced_costs_cover_every_option_and_agree_with_the_option_helper():
     m, scn, opts, led = _instance()
     model = build_master(opts, m.suppliers, led, scn.weights)
     lam = ledger_duals(model)
-    rc = reduced_costs(model, lam)
+    big = payment_prices(lam)
+    rc = reduced_costs(model, big)
     assert set(rc) == set(model.w)
     big = payment_prices(lam)
     for (k, j), v in rc.items():
         assert v == pytest.approx(reduced_cost(model.options[k][j], big), rel=1e-9, abs=1e-9)
+
+
+def test_an_infeasible_ledger_reports_infeasible_not_a_plan():
+    """Even the null option needs capacity >= 0: a merchant already short cannot be planned."""
+    m, scn, opts, led = _instance()
+    broke = CashLedger(np.full(WEEKS, -1.0), led.receipts_q, led.payables_cum,
+                       led.opening_cash, led.min_balance, led.kappa)
+    plan = solve_master(build_master(opts, m.suppliers, broke, scn.weights))
+    assert plan.status is PlanStatus.INFEASIBLE and not plan.chosen
+
+
+def test_a_volume_cap_cannot_raise_the_objective():
+    m, scn, opts, led = _instance()
+    free = solve_master(build_master(opts, m.suppliers, led, scn.weights))
+    capped = solve_master(build_master(opts, m.suppliers, led, scn.weights, volume_cap=0.0))
+    assert capped.objective <= free.objective + 1e-6
+    assert all(o.vol == 0.0 for o in capped.chosen.values())
+
+
+def test_a_cvar_floor_cannot_raise_the_objective():
+    m, scn, opts, led = _instance()
+    free = solve_master(build_master(opts, m.suppliers, led, scn.weights))
+    guarded = solve_master(build_master(opts, m.suppliers, led, scn.weights,
+                                        cvar_floor=0.0, cvar_alpha=0.90))
+    assert guarded.objective <= free.objective + 1e-6      # null has CVaR 0, so still feasible
+
+
+def test_a_sell_through_target_is_soft_and_budgeted():
+    m, scn, opts, led = _instance()
+    plan = solve_master(build_master(opts, m.suppliers, led, scn.weights,
+                                     sell_through_target=0.99, sell_through_budget=0.0))
+    assert plan.status in (PlanStatus.OPTIMAL, PlanStatus.FEASIBLE)
+
+
+def test_a_service_floor_is_soft_and_penalised():
+    m, scn, opts, led = _instance()
+    free = solve_master(build_master(opts, m.suppliers, led, scn.weights))
+    penalised = solve_master(build_master(opts, m.suppliers, led, scn.weights,
+                                          service_floor={k: 0.99 for k in opts},
+                                          service_penalty={k: 1e4 for k in opts}))
+    assert penalised.objective <= free.objective + 1e-6

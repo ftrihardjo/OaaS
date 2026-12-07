@@ -7,33 +7,33 @@ MIP — a MIP has no duals.
 from __future__ import annotations
 
 import numpy as np
-import pulp
+import highspy
 
 from .master import MasterModel
 
 
 def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
-    """Rebuild the model with continuous choice variables and read lambda_t >= 0 per week.
+    """Relax the choice columns, solve the LP, read row duals, restore integrality.
 
-    PuLP 4 owns a native HiGHS Model, so the problem can be neither .copy()'d (shares variables)
-    nor deepcopied (cannot pickle). Rebuilding from the same builder is the only safe relaxation,
-    and it hands back ledger_rows that already point at the right constraint objects.
+    No copy and no rebuild: PuLP 4 could do neither, and HiGHS lets integrality be changed on
+    the live model. Row indices come from build_master, so there is no name lookup to break.
     """
-    if model.relaxed is None:
-        raise ValueError("model built without a rebuild hook; cannot relax it")
-    lp = model.relaxed()
-    cls = getattr(pulp, "HiGHS", None) or getattr(pulp, "HiGHS_CMD", None)
-    if cls is None:
-        raise RuntimeError("this PuLP exposes no HiGHS solver class")
-    lp.prob.solve(cls(msg=False, timeLimit=time_limit))
-    bad = [type(c).__name__ for c in lp.ledger_rows if not hasattr(c, "pi")]
-    if bad:
-        raise TypeError(f"ledger_rows holds {bad}, not LpConstraint; build_master must construct "
-                        f"rows with pulp.LpConstraint(...)")
-    raw = np.array([c.pi for c in lp.ledger_rows], dtype=float)
+    h = model.highs
+    cols = np.array(model.binary_cols, dtype=np.int32)
+    n = cols.size
+    h.setOptionValue("time_limit", float(time_limit))
+    try:
+        h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kContinuous] * n)
+        h.run()
+        sol = h.getSolution()
+        if not sol.dual_valid:
+            raise RuntimeError("HiGHS returned no duals for the relaxed ledger rows")
+        raw = np.array([sol.row_dual[r] for r in model.ledger_rows], dtype=float)
+    finally:
+        h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kInteger] * n)
     if np.any(~np.isfinite(raw)):
-        raise RuntimeError("solver returned no duals for the ledger rows; use the highspy mirror")
-    if raw.sum() < 0:
+        raise RuntimeError("non-finite ledger duals")
+    if raw.sum() < 0:            # max with <= rows: one shared sign; normalise to lambda >= 0
         raw = -raw
     return np.maximum(raw, 0.0)
 
@@ -50,9 +50,13 @@ def early_payment_premium(lam: np.ndarray, te: int, tl: int) -> float:
     return float(np.asarray(lam, dtype=float)[te:tl].sum())
 
 
-def reduced_costs(model: MasterModel, lam: np.ndarray) -> dict[tuple[str, int], float]:
-    """RC_o = V_o - sum_tau Lambda_tau cash_o,tau. Negative means the cash price kills the option."""
-    big = payment_prices(lam)
+def reduced_costs(model: MasterModel, big_lambda: np.ndarray) -> dict[tuple[str, int], float]:
+    """RC_o = V_o - sum_tau Lambda_tau cash_o,tau. Negative means the cash price kills the option.
+
+    Takes Lambda (the SUFFIX SUMS), exactly like options.reduced_cost — not lambda. Call
+    payment_prices(ledger_duals(model)) once at the boundary and pass the result to both.
+    """
+    big = np.asarray(big_lambda, dtype=float)
     out: dict[tuple[str, int], float] = {}
     for (k, j) in model.w:
         o = model.options[k][j]
