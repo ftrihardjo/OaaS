@@ -46,10 +46,17 @@ def test_one_option_per_sku_and_the_ledger_is_respected():
 
 
 def test_removing_the_supplier_link_admits_a_plan_below_mov():
-    """§12.9 ablation: without (4), z_s can stay 0 while options are bought, so MOV never binds."""
-    m, scn, opts, led = _instance()
+    """§12.9 ablation. Note (6b)+(6c) imply (4): tierlink forces y, tierone forces z. Dropping
+    only the link changes nothing while tiers are enforced, so both rows must go."""
+    from src.engine.synth import three_sku_two_supplier
+    m = three_sku_two_supplier()                       # S1 MOV = 700, S2 MOV = 0
+    scn = m.make_scenarios(n_scenarios=32)
+    opts = generate_options(scn, m.economics, m.supply, m.suppliers, weeks=WEEKS,
+                            review_days=m.review_days)
+    led = build_ledger(m.cash, baseline_receipts(scn, m.economics, weeks=WEEKS), scn.weights, 0.2)
     tight = solve_master(build_master(opts, m.suppliers, led, scn.weights))
-    loose = solve_master(build_master(opts, m.suppliers, led, scn.weights, link_suppliers=False))
+    loose = solve_master(build_master(opts, m.suppliers, led, scn.weights,
+                                      link_suppliers=False, enforce_tiers=False))
     assert loose.objective >= tight.objective - 1e-6
     spend = _supplier_spend(loose, m)
     assert any(v < m.suppliers[s].mov - 1e-6 for s, v in spend.items() if m.suppliers[s].mov > 0)

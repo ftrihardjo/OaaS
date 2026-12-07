@@ -6,55 +6,29 @@ MIP — a MIP has no duals.
 """
 from __future__ import annotations
 
-import copy
-
 import numpy as np
 import pulp
 
 from .master import MasterModel
 
 
-def _constraint_by_name(prob, name):
-    """PuLP <=3.x exposes prob.constraints as a dict; 4.x makes it a method returning either."""
-    cons = prob.constraints
-    if callable(cons):
-        cons = cons()
-    if hasattr(cons, "get"):
-        c = cons.get(name)
-        if c is not None:
-            return c
-        items = cons.values()
-    else:
-        items = cons
-    for c in items:
-        if getattr(c, "name", None) == name:
-            return c
-    raise KeyError(f"no constraint named {name!r}")
-
-
 def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
-    """Solve a relaxed DEEPCOPY and return lambda_t >= 0, one per week.
+    """Rebuild the model with continuous choice variables and read lambda_t >= 0 per week.
 
-    deepcopy, not .copy(): PuLP's copy shares LpVariable objects, so setting cat=Continuous on
-    the copy would relax the master too and every later solve would return a fractional plan.
+    PuLP 4 owns a native HiGHS Model, so the problem can be neither .copy()'d (shares variables)
+    nor deepcopied (cannot pickle). Rebuilding from the same builder is the only safe relaxation,
+    and it hands back ledger_rows that already point at the right constraint objects.
     """
-    lp = copy.deepcopy(model.prob)
-    lp.name = f"{model.prob.name}_lp"
-    # Relax exactly the choice variables. sigma / eta / u must keep their own bounds: a service
-    # shortfall can exceed 1, so a blanket clamp to [0, 1] would be wrong.
-    for v in lp.variables():
-        if v.name.startswith(("w_", "z_", "y_", "st_chi_")):
-            v.cat = pulp.LpContinuous
-            v.lowBound, v.upBound = 0.0, 1.0
+    if model.relaxed is None:
+        raise ValueError("model built without a rebuild hook; cannot relax it")
+    lp = model.relaxed()
     cls = getattr(pulp, "HiGHS", None) or getattr(pulp, "HiGHS_CMD", None)
     if cls is None:
         raise RuntimeError("this PuLP exposes no HiGHS solver class")
-    lp.solve(cls(msg=False, timeLimit=time_limit))
-    raw = np.array([_constraint_by_name(lp, f"ledger_{t}").pi for t in range(model.weeks)],
-                   dtype=float)
+    lp.prob.solve(cls(msg=False, timeLimit=time_limit))
+    raw = np.array([c.pi for c in lp.ledger_rows], dtype=float)
     if np.any(~np.isfinite(raw)):
         raise RuntimeError("solver returned no duals for the ledger rows; use the highspy mirror")
-    # max with <= rows: relaxing a row cannot hurt, so all duals share one sign. Normalise it.
     if raw.sum() < 0:
         raw = -raw
     return np.maximum(raw, 0.0)

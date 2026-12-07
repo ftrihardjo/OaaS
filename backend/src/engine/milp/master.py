@@ -19,7 +19,6 @@ the objective, which means the plan never pays the fee in cash — see the ablat
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -28,6 +27,9 @@ import pulp
 from ..contracts import Option, PlanResult, PlanStatus, SupplierTerms
 from ..ledger import CashLedger
 from ..options import SkuOptions
+from dataclasses import dataclass
+from functools import partial
+from typing import Any, Callable, Mapping
 
 
 @dataclass(frozen=True, eq=False)
@@ -39,6 +41,7 @@ class MasterModel:
     ledger_rows: tuple[Any, ...]
     options: dict[str, tuple[Option, ...]]
     weeks: int
+    relaxed: Callable[[], "MasterModel"] | None = None
 
 
 def _var(prob, name, low=0.0, up=None, cat="Binary"):
@@ -55,19 +58,22 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
                  cvar_floor: float | None = None, cvar_alpha: float = 0.90,
                  sell_through_target: float | None = None, sell_through_budget: float = 0.0,
                  link_suppliers: bool = True, enforce_tiers: bool = True,
-                 fee_in_ledger: bool = True) -> MasterModel:
-    p = pulp.LpProblem("replenishment_master", pulp.LpMaximize)
+                 fee_in_ledger: bool = True,
+                 relax: bool = False) -> MasterModel:
+    p = pulp.LpProblem("replenishment_lp" if relax else "replenishment_master", pulp.LpMaximize)
     W = ledger.weeks
     p_w = np.asarray(scenario_weights, dtype=float)
     keys = list(opts)
 
-    w = {(k, j): _var(p, f"w_{k}_{j}") for k in keys for j in range(len(opts[k].options))}
+    vcat = pulp.LpContinuous if relax else pulp.LpBinary
+    w = {(k, j): _var(p, f"w_{k}_{j}", 0.0, 1.0, vcat)
+         for k in keys for j in range(len(opts[k].options))}
     used = sorted({o.supplier for k in keys for o in opts[k].options if o.supplier})
-    z = {s: _var(p, f"z_{s}") for s in used}
-    y = {(s, t): _var(p, f"y_{s}_{t}") for s in used for t in range(len(suppliers[s].tiers))}
+    z = {s: _var(p, f"z_{s}", 0.0, 1.0, vcat) for s in used}
+    y = {(s, t): _var(p, f"y_{s}_{t}", 0.0, 1.0, vcat)
+         for s in used for t in range(len(suppliers[s].tiers))}
     sigma = {k: _var(p, f"sigma_{k}", low=0.0, up=None, cat="Continuous") for k in keys}
-
-    chi = ([_var(p, f"st_chi_{r}") for r in range(p_w.size)]
+    chi = ([_var(p, f"st_chi_{r}", 0.0, 1.0, vcat) for r in range(p_w.size)]
            if sell_through_target is not None else [])
     st_pen = pulp.lpSum(1e3 * float(p_w[r]) * chi[r] for r in range(len(chi)))
 
@@ -141,7 +147,14 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
             p += sold >= sell_through_target * stock - big_m * chi[r], f"sellthrough_{r}"
         p += pulp.lpSum(float(p_w[r]) * chi[r] for r in range(R)) <= sell_through_budget, "st_budget"
 
-    return MasterModel(p, w, z, y, tuple(rows), {k: opts[k].options for k in keys}, W)
+    rebuild = partial(build_master, opts, suppliers, ledger, scenario_weights,
+                      service_floor=service_floor, service_penalty=service_penalty,
+                      volume_cap=volume_cap, cvar_floor=cvar_floor, cvar_alpha=cvar_alpha,
+                      sell_through_target=sell_through_target,
+                      sell_through_budget=sell_through_budget,
+                      link_suppliers=link_suppliers, enforce_tiers=enforce_tiers,
+                      fee_in_ledger=fee_in_ledger, relax=True)
+    return MasterModel(p, w, z, y, tuple(rows), {k: opts[k].options for k in keys}, W, rebuild)
 
 
 def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0.01,
