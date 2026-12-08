@@ -18,6 +18,7 @@ Tolerance policy: statistical tests use R=4096. corr se ~ 1/sqrt(R) ~ 0.016 -> t
 KS critical ~ 1.36/sqrt(R) ~ 0.021 -> tol 0.05. Failure probability per example < 1e-6.
 Import root assumes `engine` is importable (pythonpath=src); adjust to your packaging.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -32,6 +33,7 @@ from engine.contracts import ScenarioSet
 from engine.quantile import QuantileFunction, make_qf
 
 # --------------------------------------------------------------------------- helpers
+
 
 def inc_qf(increments, lo=0.1, hi=0.9, base=0.0) -> QuantileFunction:
     """Strictly increasing QF (so cdf is an exact inverse of ppf)."""
@@ -83,14 +85,39 @@ def lead_qfs(support=(1.0, 2.0, 2.0)) -> dict:
     return {"S0": q, "S1": q}
 
 
-def gen(keys, suppliers, qfs, *, horizon=16, n=16, seed=0, review=3, sampler="mc",
-        rho_global=0.15, rho_sku=0.25, rho_lead=0.8, antithetic=False,
-        integer_demand=True, leads=None, min_lead=1):
+def gen(
+    keys,
+    suppliers,
+    qfs,
+    *,
+    horizon=16,
+    n=16,
+    seed=0,
+    review=3,
+    sampler="mc",
+    rho_global=0.15,
+    rho_sku=0.25,
+    rho_lead=0.8,
+    antithetic=False,
+    integer_demand=True,
+    leads=None,
+    min_lead=1,
+):
     return sc.generate_scenarios(
-        keys, qfs, suppliers, leads or lead_qfs(),
-        horizon=horizon, n_scenarios=n, seed=seed, review_days=review,
-        rho_global=rho_global, rho_sku=rho_sku, rho_lead=rho_lead,
-        sampler=sampler, antithetic=antithetic, min_lead_days=min_lead,
+        keys,
+        qfs,
+        suppliers,
+        leads or lead_qfs(),
+        horizon=horizon,
+        n_scenarios=n,
+        seed=seed,
+        review_days=review,
+        rho_global=rho_global,
+        rho_sku=rho_sku,
+        rho_lead=rho_lead,
+        sampler=sampler,
+        antithetic=antithetic,
+        min_lead_days=min_lead,
         integer_demand=integer_demand,
     )
 
@@ -98,16 +125,13 @@ def gen(keys, suppliers, qfs, *, horizon=16, n=16, seed=0, review=3, sampler="mc
 # --------------------------------------------------------------------------- strategies
 
 st_seed = st.integers(0, 2**31 - 1)
-st_increments = st.lists(st.floats(0.5, 15.0, allow_nan=False, allow_infinity=False),
-                         min_size=3, max_size=6)
+st_increments = st.lists(st.floats(0.5, 15.0, allow_nan=False, allow_infinity=False), min_size=3, max_size=6)
 
 
 @st.composite
 def gen_params(draw, n_max=32):
-    keys = draw(st.lists(st.text(alphabet="abcdefgh", min_size=1, max_size=4),
-                         min_size=1, max_size=4, unique=True))
-    suppliers = draw(st.lists(st.sampled_from(["S0", "S1"]),
-                              min_size=len(keys), max_size=len(keys)))
+    keys = draw(st.lists(st.text(alphabet="abcdefgh", min_size=1, max_size=4), min_size=1, max_size=4, unique=True))
+    suppliers = draw(st.lists(st.sampled_from(["S0", "S1"]), min_size=len(keys), max_size=len(keys)))
     qfs = [inc_qf(draw(st_increments)) for _ in keys]
     n = draw(st.integers(1, n_max))
     sampler = draw(st.sampled_from(["mc", "lhs", "sobol"]))
@@ -121,23 +145,44 @@ def gen_params(draw, n_max=32):
     g = draw(st.floats(0.0, 0.45, allow_nan=False))
     k = draw(st.floats(0.0, 0.45, allow_nan=False))
     assume(g + k < 0.95)
-    return dict(keys=keys, suppliers=suppliers, qfs=qfs, horizon=horizon, n=n,
-                seed=draw(st_seed), review=review, sampler=sampler,
-                rho_global=g, rho_sku=k, rho_lead=draw(st.floats(0.0, 1.0)),
-                antithetic=antithetic, integer_demand=draw(st.booleans()),
-                min_lead=min_lead)
+    return dict(
+        keys=keys,
+        suppliers=suppliers,
+        qfs=qfs,
+        horizon=horizon,
+        n=n,
+        seed=draw(st_seed),
+        review=review,
+        sampler=sampler,
+        rho_global=g,
+        rho_sku=k,
+        rho_lead=draw(st.floats(0.0, 1.0)),
+        antithetic=antithetic,
+        integer_demand=draw(st.booleans()),
+        min_lead=min_lead,
+    )
 
 
 def call(p, **over):
-    kw = dict(horizon=p["horizon"], n=p["n"], seed=p["seed"], review=p["review"],
-              sampler=p["sampler"], rho_global=p["rho_global"], rho_sku=p["rho_sku"],
-              rho_lead=p["rho_lead"], antithetic=p["antithetic"],
-              integer_demand=p["integer_demand"], min_lead=p["min_lead"])
+    kw = dict(
+        horizon=p["horizon"],
+        n=p["n"],
+        seed=p["seed"],
+        review=p["review"],
+        sampler=p["sampler"],
+        rho_global=p["rho_global"],
+        rho_sku=p["rho_sku"],
+        rho_lead=p["rho_lead"],
+        antithetic=p["antithetic"],
+        integer_demand=p["integer_demand"],
+        min_lead=p["min_lead"],
+    )
     kw.update(over)
     return gen(p["keys"], p["suppliers"], p["qfs"], **kw)
 
 
 # --------------------------------------------------------------------------- 1. contracts
+
 
 @given(gen_params())
 @settings(max_examples=40, deadline=None)
@@ -182,6 +227,7 @@ def test_continuous_demand_is_not_integral(p):
 
 # --------------------------------------------------------------------------- 2. CRN
 
+
 @given(gen_params())
 @settings(max_examples=30, deadline=None)
 def test_reproducibility_byte_identical(p):
@@ -197,13 +243,24 @@ def test_crn_stable_under_add_remove_reorder(p):
     """The flagship CRN property: a SKU's draws depend only on (seed, its key, horizon, R, sampler)."""
     full = call(p)
     keys, sup = p["keys"], p["suppliers"]
-    keep = list(range(len(keys)))[::2] or [0]          # remove some SKUs
+    keep = list(range(len(keys)))[::2] or [0]  # remove some SKUs
     sub_keys = [keys[i] for i in keep]
-    sub = gen(sub_keys, [sup[i] for i in keep], [p["qfs"][i] for i in keep],
-              horizon=p["horizon"], n=p["n"], seed=p["seed"], review=p["review"],
-              sampler=p["sampler"], rho_global=p["rho_global"], rho_sku=p["rho_sku"],
-              rho_lead=p["rho_lead"], antithetic=p["antithetic"],
-              integer_demand=p["integer_demand"], min_lead=p["min_lead"])
+    sub = gen(
+        sub_keys,
+        [sup[i] for i in keep],
+        [p["qfs"][i] for i in keep],
+        horizon=p["horizon"],
+        n=p["n"],
+        seed=p["seed"],
+        review=p["review"],
+        sampler=p["sampler"],
+        rho_global=p["rho_global"],
+        rho_sku=p["rho_sku"],
+        rho_lead=p["rho_lead"],
+        antithetic=p["antithetic"],
+        integer_demand=p["integer_demand"],
+        min_lead=p["min_lead"],
+    )
     for j, i in enumerate(keep):
         np.testing.assert_array_equal(sub.daily[:, j, :], full.daily[:, i, :])
         np.testing.assert_array_equal(sub.lead_days[:, j], full.lead_days[:, i])
@@ -211,10 +268,22 @@ def test_crn_stable_under_add_remove_reorder(p):
     new_keys = list(reversed(keys)) + ["zz_new"]
     new_sup = list(reversed(sup)) + ["S1"]
     new_qfs = list(reversed(p["qfs"])) + [inc_qf([1, 2, 3])]
-    ext = gen(new_keys, new_sup, new_qfs, horizon=p["horizon"], n=p["n"], seed=p["seed"],
-              review=p["review"], sampler=p["sampler"], rho_global=p["rho_global"],
-              rho_sku=p["rho_sku"], rho_lead=p["rho_lead"], antithetic=p["antithetic"],
-              integer_demand=p["integer_demand"], min_lead=p["min_lead"])
+    ext = gen(
+        new_keys,
+        new_sup,
+        new_qfs,
+        horizon=p["horizon"],
+        n=p["n"],
+        seed=p["seed"],
+        review=p["review"],
+        sampler=p["sampler"],
+        rho_global=p["rho_global"],
+        rho_sku=p["rho_sku"],
+        rho_lead=p["rho_lead"],
+        antithetic=p["antithetic"],
+        integer_demand=p["integer_demand"],
+        min_lead=p["min_lead"],
+    )
     for i, k in enumerate(keys):
         j = ext.index(k)
         np.testing.assert_array_equal(ext.daily[:, j, :], full.daily[:, i, :])
@@ -234,17 +303,17 @@ def test_seed_changes_draws(seed):
 def test_degenerate_marginal_hides_seed_but_lead_does_not():
     a = gen(["a"], ["S0"], [const_qf(5.0)], seed=1)
     b = gen(["a"], ["S0"], [const_qf(5.0)], seed=2)
-    np.testing.assert_array_equal(a.daily, b.daily)          # constant marginal
-    assert not np.array_equal(a.lead_days, b.lead_days)      # non-degenerate lead QF
+    np.testing.assert_array_equal(a.daily, b.daily)  # constant marginal
+    assert not np.array_equal(a.lead_days, b.lead_days)  # non-degenerate lead QF
 
 
 # --------------------------------------------------------------------------- 3. exact dependence
 
+
 @given(st_seed, st.sampled_from(["mc", "lhs", "sobol"]))
 @settings(max_examples=15, deadline=None)
 def test_rho_lead_one_identical_supplier_leads(seed, sampler):
-    scn = gen(["a", "b", "c"], ["S0", "S0", "S1"], [const_qf(4)] * 3,
-              seed=seed, sampler=sampler, rho_lead=1.0, n=16)
+    scn = gen(["a", "b", "c"], ["S0", "S0", "S1"], [const_qf(4)] * 3, seed=seed, sampler=sampler, rho_lead=1.0, n=16)
     np.testing.assert_array_equal(scn.lead_days[:, 0], scn.lead_days[:, 1])
     assert not np.array_equal(scn.lead_days[:, 0], scn.lead_days[:, 2])
 
@@ -254,15 +323,25 @@ def test_rho_lead_one_identical_supplier_leads(seed, sampler):
 def test_antithetic_mirror_symmetric_qf(seed, integer_demand):
     """All streams negate in the second half -> u' = 1-u -> Q(u)+Q(1-u) = 2*mu exactly."""
     R, mu = 64, 6.0
-    scn = gen(["a", "b"], ["S0", "S0"], [symmetric_qf(mu, 4.0)] * 2,
-              horizon=20, review=7, n=R, seed=seed, sampler="mc", antithetic=True,
-              integer_demand=integer_demand, leads={"S0": symmetric_qf(mu, 4.0),
-                                                   "S1": symmetric_qf(mu, 4.0)})
-    pair = scn.daily[: R // 2] + scn.daily[R // 2:]
+    scn = gen(
+        ["a", "b"],
+        ["S0", "S0"],
+        [symmetric_qf(mu, 4.0)] * 2,
+        horizon=20,
+        review=7,
+        n=R,
+        seed=seed,
+        sampler="mc",
+        antithetic=True,
+        integer_demand=integer_demand,
+        leads={"S0": symmetric_qf(mu, 4.0), "S1": symmetric_qf(mu, 4.0)},
+    )
+    pair = scn.daily[: R // 2] + scn.daily[R // 2 :]
     if integer_demand:
         np.testing.assert_array_equal(pair, np.full_like(pair, 2 * mu))
-        np.testing.assert_array_equal(scn.lead_days[: R // 2] + scn.lead_days[R // 2:],
-                                      np.full((R // 2, 2), int(2 * mu), dtype=np.int32))
+        np.testing.assert_array_equal(
+            scn.lead_days[: R // 2] + scn.lead_days[R // 2 :], np.full((R // 2, 2), int(2 * mu), dtype=np.int32)
+        )
     else:
         np.testing.assert_allclose(pair, 2 * mu, atol=2e-3)
 
@@ -276,11 +355,20 @@ def test_cyclic_weekday_qfs_exact():
 @given(st_seed)
 @settings(max_examples=10, deadline=None)
 def test_lead_clipping_fraction(seed):
-    hi = gen(["a"], ["S0"], [const_qf(1)], horizon=12, review=3, n=8, seed=seed,
-             leads={"S0": const_qf(1000.0), "S1": const_qf(1000.0)})
+    hi = gen(
+        ["a"],
+        ["S0"],
+        [const_qf(1)],
+        horizon=12,
+        review=3,
+        n=8,
+        seed=seed,
+        leads={"S0": const_qf(1000.0), "S1": const_qf(1000.0)},
+    )
     assert (hi.lead_days == 9).all() and hi.meta["lead_clipped_frac"] == 1.0
-    lo = gen(["a"], ["S0"], [const_qf(1)], horizon=12, review=3, n=8, seed=seed,
-             leads={"S0": const_qf(0.0), "S1": const_qf(0.0)})
+    lo = gen(
+        ["a"], ["S0"], [const_qf(1)], horizon=12, review=3, n=8, seed=seed, leads={"S0": const_qf(0.0), "S1": const_qf(0.0)}
+    )
     assert (lo.lead_days == 1).all() and lo.meta["lead_clipped_frac"] == 1.0
     ok = gen(["a"], ["S0"], [const_qf(1)], horizon=12, review=3, n=8, seed=seed)
     assert ok.meta["lead_clipped_frac"] == 0.0
@@ -288,14 +376,26 @@ def test_lead_clipping_fraction(seed):
 
 # --------------------------------------------------------------------------- 4. statistical dependence
 
+
 @pytest.mark.slow
 @given(st_seed, st.floats(0.0, 0.35), st.floats(0.0, 0.35))
 @settings(max_examples=6, deadline=None)
 def test_copula_correlations_via_exact_inverse(seed, g, k):
     assume(g + k < 0.8)
     q = inc_qf([3, 4, 5, 6])
-    scn = gen(["a", "b"], ["S0", "S1"], [q, q], horizon=12, review=3, n=4096,
-              seed=seed, sampler="mc", rho_global=g, rho_sku=k, integer_demand=False)
+    scn = gen(
+        ["a", "b"],
+        ["S0", "S1"],
+        [q, q],
+        horizon=12,
+        review=3,
+        n=4096,
+        seed=seed,
+        sampler="mc",
+        rho_global=g,
+        rho_sku=k,
+        integer_demand=False,
+    )
     za = recover_normals(scn.daily[:, 0, :], q)
     zb = recover_normals(scn.daily[:, 1, :], q)
     within = np.corrcoef(za[:, 0], za[:, 1])[0, 1]
@@ -309,8 +409,19 @@ def test_copula_correlations_via_exact_inverse(seed, g, k):
 @pytest.mark.slow
 def test_zero_rho_is_uncorrelated():
     q = inc_qf([3, 4, 5, 6])
-    scn = gen(["a", "b"], ["S0", "S1"], [q, q], horizon=12, review=3, n=4096,
-              seed=11, sampler="mc", rho_global=0.0, rho_sku=0.0, integer_demand=False)
+    scn = gen(
+        ["a", "b"],
+        ["S0", "S1"],
+        [q, q],
+        horizon=12,
+        review=3,
+        n=4096,
+        seed=11,
+        sampler="mc",
+        rho_global=0.0,
+        rho_sku=0.0,
+        integer_demand=False,
+    )
     za = recover_normals(scn.daily[:, 0, :], q)
     zb = recover_normals(scn.daily[:, 1, :], q)
     assert abs(np.corrcoef(za[:, 0], za[:, 1])[0, 1]) < 0.07
@@ -321,13 +432,22 @@ def test_zero_rho_is_uncorrelated():
 @given(st_seed)
 @settings(max_examples=6, deadline=None)
 def test_supplier_lead_shock_shared(seed):
-    lq = inc_qf([2, 2, 2], base=2.0)                      # support ~[2, 10], no clipping
-    scn = gen(["a", "b", "c"], ["S0", "S0", "S1"], [const_qf(4)] * 3,
-              horizon=24, review=7, n=4096, seed=seed, sampler="mc", rho_lead=0.8,
-              leads={"S0": lq, "S1": lq})
+    lq = inc_qf([2, 2, 2], base=2.0)  # support ~[2, 10], no clipping
+    scn = gen(
+        ["a", "b", "c"],
+        ["S0", "S0", "S1"],
+        [const_qf(4)] * 3,
+        horizon=24,
+        review=7,
+        n=4096,
+        seed=seed,
+        sampler="mc",
+        rho_lead=0.8,
+        leads={"S0": lq, "S1": lq},
+    )
     same = spearmanr(scn.lead_days[:, 0], scn.lead_days[:, 1]).statistic
     diff = spearmanr(scn.lead_days[:, 0], scn.lead_days[:, 2]).statistic
-    assert same > 0.5                                     # theory ~0.79 before rounding
+    assert same > 0.5  # theory ~0.79 before rounding
     assert abs(diff) < 0.12
 
 
@@ -337,9 +457,19 @@ def test_supplier_lead_shock_shared(seed):
 def test_marginal_ks_and_lead_mean(seed, increments):
     q = inc_qf(increments)
     lq = inc_qf([2, 2, 2], base=2.0)
-    scn = gen(["a"], ["S0"], [q], horizon=24, review=7, n=4096, seed=seed,
-              sampler="mc", integer_demand=False, leads={"S0": lq, "S1": lq})
-    assert ks_stat(scn.daily[:, 0, 0], q) < 0.05          # fixed-day column is iid across r
+    scn = gen(
+        ["a"],
+        ["S0"],
+        [q],
+        horizon=24,
+        review=7,
+        n=4096,
+        seed=seed,
+        sampler="mc",
+        integer_demand=False,
+        leads={"S0": lq, "S1": lq},
+    )
+    assert ks_stat(scn.daily[:, 0, 0], q) < 0.05  # fixed-day column is iid across r
     assert ks_stat(scn.daily[:, 0, 5], q) < 0.05
     L = scn.lead_days[:, 0].astype(float)
     assert abs(L.mean() - lq.mean()) < 0.6 + 4.0 * L.std() / np.sqrt(len(L))
@@ -347,16 +477,22 @@ def test_marginal_ks_and_lead_mean(seed, increments):
 
 # --------------------------------------------------------------------------- 5. protection_demand
 
+
 @st.composite
 def small_scn(draw):
     R, N, H = draw(st.integers(1, 6)), draw(st.integers(1, 3)), draw(st.integers(3, 12))
     review = draw(st.integers(0, 3))
-    daily = np.array(draw(st.lists(
-        st.lists(st.lists(st.integers(0, 9), min_size=H, max_size=H),
-                 min_size=N, max_size=N), min_size=R, max_size=R)), dtype=np.float32)
-    lead = np.array(draw(st.lists(
-        st.lists(st.integers(0, H - review), min_size=N, max_size=N),
-        min_size=R, max_size=R)), dtype=np.int32)
+    daily = np.array(
+        draw(
+            st.lists(
+                st.lists(st.lists(st.integers(0, 9), min_size=H, max_size=H), min_size=N, max_size=N), min_size=R, max_size=R
+            )
+        ),
+        dtype=np.float32,
+    )
+    lead = np.array(
+        draw(st.lists(st.lists(st.integers(0, H - review), min_size=N, max_size=N), min_size=R, max_size=R)), dtype=np.int32
+    )
     keys = tuple(f"k{i}" for i in range(N))
     return ScenarioSet(keys, daily, lead, np.full(R, 1.0 / R)), review
 
@@ -388,15 +524,12 @@ def test_protection_demand_monotone_in_lead_and_review(arg):
 @settings(max_examples=25, deadline=None)
 def test_protection_demand_horizon_guard(arg):
     scn, _ = arg
-    bad = ScenarioSet(scn.keys, scn.daily,
-                      np.full_like(scn.lead_days, scn.horizon), scn.weights)
+    bad = ScenarioSet(scn.keys, scn.daily, np.full_like(scn.lead_days, scn.horizon), scn.weights)
     with pytest.raises(ValueError, match="horizon too short"):
         sc.protection_demand(bad, 1)
     # boundary idx == H is legal and equals the full-horizon sum
-    edge = ScenarioSet(scn.keys, scn.daily,
-                       np.full_like(scn.lead_days, scn.horizon - 1), scn.weights)
-    np.testing.assert_array_equal(sc.protection_demand(edge, 1),
-                                  scn.daily.sum(axis=2, dtype=np.float64))
+    edge = ScenarioSet(scn.keys, scn.daily, np.full_like(scn.lead_days, scn.horizon - 1), scn.weights)
+    np.testing.assert_array_equal(sc.protection_demand(edge, 1), scn.daily.sum(axis=2, dtype=np.float64))
 
 
 @given(gen_params(n_max=12))
@@ -411,9 +544,19 @@ def test_protection_demand_on_generated_matches_oracle(p):
 
 # --------------------------------------------------------------------------- 6. reduce_scenarios
 
+
 def base_scn(seed=0, R=16):
-    return gen(["a", "b"], ["S0", "S0"], [inc_qf([2, 3, 4]), inc_qf([1, 2, 3])],
-               horizon=12, review=3, n=R, seed=seed, sampler="mc", integer_demand=False)
+    return gen(
+        ["a", "b"],
+        ["S0", "S0"],
+        [inc_qf([2, 3, 4]), inc_qf([1, 2, 3])],
+        horizon=12,
+        review=3,
+        n=R,
+        seed=seed,
+        sampler="mc",
+        integer_demand=False,
+    )
 
 
 @given(st_seed, st.integers(1, 6))
@@ -426,14 +569,12 @@ def test_reduction_contract_and_mass(seed, k):
     assert list(sel) == sorted(set(sel)) and len(sel) == k
     np.testing.assert_allclose(red.weights.sum(), 1.0)
     assert (red.weights >= 0).all()
-    for j, s in enumerate(sel):                            # keeps REAL scenarios
+    for j, s in enumerate(sel):  # keeps REAL scenarios
         np.testing.assert_array_equal(red.daily[j], base.daily[s])
         np.testing.assert_array_equal(red.lead_days[j], base.lead_days[s])
-        assert red.weights[j] >= base.weights[s] - 1e-12   # keeps its own mass
-    np.testing.assert_allclose(red.weights * base.n_scenarios,
-                               np.rint(red.weights * base.n_scenarios))  # uniform -> counts/R
-    np.testing.assert_array_equal(sc.protection_demand(red, 3),
-                                  sc.protection_demand(base, 3)[list(sel)])
+        assert red.weights[j] >= base.weights[s] - 1e-12  # keeps its own mass
+    np.testing.assert_allclose(red.weights * base.n_scenarios, np.rint(red.weights * base.n_scenarios))  # uniform -> counts/R
+    np.testing.assert_array_equal(sc.protection_demand(red, 3), sc.protection_demand(base, 3)[list(sel)])
     assert red.meta["reduced_from"] == base.n_scenarios
     assert red.meta["kantorovich_distance"] >= 0.0
 
@@ -456,7 +597,7 @@ def test_greedy_nesting_and_kantorovich_monotone(seed):
     for k in range(1, 6):
         red = sc.reduce_scenarios(base, k, 3)
         sel = set(red.meta["selected_idx"])
-        assert prev_set <= sel                             # greedy selections are nested
+        assert prev_set <= sel  # greedy selections are nested
         assert red.meta["kantorovich_distance"] <= prev_dist + 1e-9
         prev_set, prev_dist = sel, red.meta["kantorovich_distance"]
 
@@ -472,14 +613,12 @@ def test_reduction_k1_independent_oracle(seed):
         sd = x.std(axis=0)
         return (x - x.mean(axis=0)) / np.where(sd > 0, sd, 1.0)
 
-    D = cdist(np.hstack([z(dem), 0.5 * z(lead)]),
-              np.hstack([z(dem), 0.5 * z(lead)]))
+    D = cdist(np.hstack([z(dem), 0.5 * z(lead)]), np.hstack([z(dem), 0.5 * z(lead)]))
     expect = int(np.argmin(base.weights @ D))
     red = sc.reduce_scenarios(base, 1, 3)
     assert red.meta["selected_idx"] == (expect,)
     np.testing.assert_allclose(red.weights, [1.0])
-    np.testing.assert_allclose(red.meta["kantorovich_distance"],
-                               base.weights @ D[:, expect], atol=1e-5)
+    np.testing.assert_allclose(red.meta["kantorovich_distance"], base.weights @ D[:, expect], atol=1e-5)
 
 
 @given(st_seed)
@@ -495,7 +634,7 @@ def test_reduction_identity_and_invalid_k(seed):
 @given(st_seed)
 @settings(max_examples=10, deadline=None)
 def test_reduction_ignores_demand_beyond_protection_window(seed):
-    base = base_scn(seed)                                  # lead+review <= 12, idx small
+    base = base_scn(seed)  # lead+review <= 12, idx small
     tail = base.daily.copy()
     idx_max = int((base.lead_days + 3).max())
     tail[:, :, idx_max:] += 7.0
@@ -509,15 +648,24 @@ def test_reduction_ignores_demand_beyond_protection_window(seed):
 @given(st_seed)
 @settings(max_examples=10, deadline=None)
 def test_constant_lead_makes_lead_weight_irrelevant(seed):
-    base = gen(["a", "b"], ["S0", "S0"], [inc_qf([2, 3, 4])] * 2,
-               horizon=12, review=3, n=16, seed=seed, integer_demand=False,
-               leads={"S0": const_qf(2.0), "S1": const_qf(2.0)})
+    base = gen(
+        ["a", "b"],
+        ["S0", "S0"],
+        [inc_qf([2, 3, 4])] * 2,
+        horizon=12,
+        review=3,
+        n=16,
+        seed=seed,
+        integer_demand=False,
+        leads={"S0": const_qf(2.0), "S1": const_qf(2.0)},
+    )
     a = sc.reduce_scenarios(base, 5, 3, lead_weight=0.0)
     b = sc.reduce_scenarios(base, 5, 3, lead_weight=2.0)
     assert a.fingerprint() == b.fingerprint()
 
 
 # --------------------------------------------------------------------------- 7. validation errors
+
 
 @given(gen_params())
 @settings(max_examples=20, deadline=None)
@@ -531,7 +679,7 @@ def test_invalid_inputs_raise(p):
     with pytest.raises(ValueError):
         call(p, rho_lead=1.5)
     with pytest.raises(ValueError):
-        call(p, horizon=p["review"] + p["min_lead"])       # boundary: must be strictly greater
+        call(p, horizon=p["review"] + p["min_lead"])  # boundary: must be strictly greater
     with pytest.raises(ValueError):
         gen(p["keys"], p["suppliers"], p["qfs"][:-1] or [], horizon=p["horizon"], n=p["n"])
     with pytest.raises(ValueError):
@@ -553,6 +701,7 @@ def test_zero_scenarios_current_behavior():
 
 # --------------------------------------------------------------------------- 8. sampler internals
 
+
 @given(st_seed)
 @settings(max_examples=15, deadline=None)
 def test_lhs_stratification(seed):
@@ -560,8 +709,7 @@ def test_lhs_stratification(seed):
     u = sc._uniform_block("lhs", n, 5, np.random.default_rng(seed))
     assert u.shape == (n, 5) and ((u > 0) & (u < 1)).all()
     for j in range(5):
-        np.testing.assert_array_equal(np.sort(np.floor(u[:, j] * n).astype(int)),
-                                      np.arange(n))      # exactly one draw per stratum
+        np.testing.assert_array_equal(np.sort(np.floor(u[:, j] * n).astype(int)), np.arange(n))  # exactly one draw per stratum
 
 
 @given(st_seed, st.integers(2, 6))
@@ -570,11 +718,10 @@ def test_sobol_dyadic_balance(seed, m):
     n = 1 << m
     u = sc._uniform_block("sobol", n, 4, np.random.default_rng(seed))
     assert u.shape == (n, 4) and ((u > 0) & (u < 1)).all()
-    for k in range(1, min(m, 4) + 1):                    # net property survives row permutation
+    for k in range(1, min(m, 4) + 1):  # net property survives row permutation
         counts = np.floor(u * (1 << k)).astype(int)
         for j in range(4):
-            np.testing.assert_array_equal(np.bincount(counts[:, j], minlength=1 << k),
-                                          np.full(1 << k, n >> k))
+            np.testing.assert_array_equal(np.bincount(counts[:, j], minlength=1 << k), np.full(1 << k, n >> k))
 
 
 @given(st_seed, st.text(alphabet="abcdefghij", min_size=1, max_size=8))

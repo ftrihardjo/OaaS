@@ -15,6 +15,7 @@ it were unlimited.  Hence for every k at once:
 A lot is sellable on days  available_from <= d < available_from + sellable_days.  Nothing is ever sold from a
 lot outside that window.  If W <= 0 the option is void (valid=False, phi = 0).
 """
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -30,9 +31,9 @@ _UNLIMITED = 1e12
 @dataclass(frozen=True, eq=False)
 class FefoResult:
     valid: bool
-    phi: np.ndarray               # (K,) P(k-th extra unit sells before it expires), k = 1..K
-    new_lot_demand: np.ndarray    # (R,) N_r: units an unlimited new lot would sell in scenario r
-    weights: np.ndarray           # (R,)
+    phi: np.ndarray  # (K,) P(k-th extra unit sells before it expires), k = 1..K
+    new_lot_demand: np.ndarray  # (R,) N_r: units an unlimited new lot would sell in scenario r
+    weights: np.ndarray  # (R,)
 
     def expected_sold(self, q: int) -> float:
         q = self._q(q)
@@ -56,9 +57,14 @@ class FefoResult:
         return int(q)
 
 
-def simulate_fefo(daily_demand: np.ndarray, lead_days: np.ndarray, shelf: ShelfLifeSpec,
-                  existing: Sequence[Lot] = (), q: float | None = None,
-                  allow_truncation: bool = False) -> np.ndarray:
+def simulate_fefo(
+    daily_demand: np.ndarray,
+    lead_days: np.ndarray,
+    shelf: ShelfLifeSpec,
+    existing: Sequence[Lot] = (),
+    q: float | None = None,
+    allow_truncation: bool = False,
+) -> np.ndarray:
     """Day-by-day FEFO simulation vectorized over scenarios.
 
     daily_demand (R, H); lead_days (R,). Returns units sold per lot, shape (R, n_existing + 1);
@@ -73,8 +79,10 @@ def simulate_fefo(daily_demand: np.ndarray, lead_days: np.ndarray, shelf: ShelfL
     if q is not None and q < 0:
         raise ValueError("q must be non-negative")
     if not allow_truncation and np.any(lead + W > H):
-        raise ValueError(f"horizon H={H} is shorter than lead time + sellable window "
-                         f"(max {int(lead.max() + W)}); increase the horizon or pass allow_truncation=True")
+        raise ValueError(
+            f"horizon H={H} is shorter than lead time + sellable window "
+            f"(max {int(lead.max() + W)}); increase the horizon or pass allow_truncation=True"
+        )
     n = len(existing) + 1
     units = np.empty((R, n))
     avail = np.empty((R, n))
@@ -84,7 +92,7 @@ def simulate_fefo(daily_demand: np.ndarray, lead_days: np.ndarray, shelf: ShelfL
     units[:, -1] = _UNLIMITED if q is None else q
     avail[:, -1] = lead
     expiry[:, -1] = lead + W
-    order = np.argsort(expiry, axis=1, kind="stable")      # FEFO; ties keep existing lots first
+    order = np.argsort(expiry, axis=1, kind="stable")  # FEFO; ties keep existing lots first
     rows = np.arange(R)
     sold = np.zeros((R, n))
     for d in range(H):
@@ -99,9 +107,15 @@ def simulate_fefo(daily_demand: np.ndarray, lead_days: np.ndarray, shelf: ShelfL
     return sold
 
 
-def fefo_phi(daily_demand: np.ndarray, lead_days: np.ndarray, shelf: ShelfLifeSpec, kmax: int,
-             existing: Sequence[Lot] = (), weights: np.ndarray | None = None,
-             allow_truncation: bool = False) -> FefoResult:
+def fefo_phi(
+    daily_demand: np.ndarray,
+    lead_days: np.ndarray,
+    shelf: ShelfLifeSpec,
+    kmax: int,
+    existing: Sequence[Lot] = (),
+    weights: np.ndarray | None = None,
+    allow_truncation: bool = False,
+) -> FefoResult:
     """phi_k for k = 1..kmax from scenario demand paths (R, H) and lead times (R,)."""
     R = np.shape(daily_demand)[0]
     w = np.full(R, 1.0 / R) if weights is None else np.asarray(weights, dtype=float)
@@ -111,5 +125,5 @@ def fefo_phi(daily_demand: np.ndarray, lead_days: np.ndarray, shelf: ShelfLifeSp
         return FefoResult(False, np.zeros(kmax), np.zeros(R), w)
     n_new = simulate_fefo(daily_demand, lead_days, shelf, existing, None, allow_truncation)[:, -1]
     ks = np.arange(1, kmax + 1)
-    phi = np.clip((w[:, None] * (n_new[:, None] >= ks[None, :])).sum(axis=0), 0.0, 1.0)   # clip float round-off
+    phi = np.clip((w[:, None] * (n_new[:, None] >= ks[None, :])).sum(axis=0), 0.0, 1.0)  # clip float round-off
     return FefoResult(True, phi, n_new, w)

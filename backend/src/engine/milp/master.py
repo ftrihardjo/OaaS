@@ -8,6 +8,7 @@ Rows: (1) choice (2) cumulative cash ledger (3) soft service (4) supplier link (
       (6) PO tiers (7) volume (9) CVaR (10) sell-through.
 Ablation flags remove a row so the tests can show the bug it prevents.
 """
+
 from __future__ import annotations
 
 import time
@@ -28,30 +29,38 @@ INF = highspy.kHighsInf
 @dataclass(frozen=True, eq=False)
 class MasterModel:
     highs: Any
-    w: dict[tuple[str, int], int]          # column indices
+    w: dict[tuple[str, int], int]  # column indices
     z: dict[str, int]
     y: dict[tuple[str, int], int]
-    ledger_rows: tuple[int, ...]           # row indices
+    ledger_rows: tuple[int, ...]  # row indices
     options: dict[str, tuple[Option, ...]]
     weeks: int
     binary_cols: tuple[int, ...]
 
 
-def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, SupplierTerms],
-                 ledger: CashLedger, scenario_weights: np.ndarray, *,
-                 service_floor: Mapping[str, float] | None = None,
-                 service_penalty: Mapping[str, float] | None = None,
-                 volume_cap: float | None = None,
-                 cvar_floor: float | None = None, cvar_alpha: float = 0.90,
-                 sell_through_target: float | None = None, sell_through_budget: float = 0.0,
-                 link_suppliers: bool = True, enforce_tiers: bool = True,
-                 fee_in_ledger: bool = True) -> MasterModel:
+def build_master(
+    opts: Mapping[str, SkuOptions],
+    suppliers: Mapping[str, SupplierTerms],
+    ledger: CashLedger,
+    scenario_weights: np.ndarray,
+    *,
+    service_floor: Mapping[str, float] | None = None,
+    service_penalty: Mapping[str, float] | None = None,
+    volume_cap: float | None = None,
+    cvar_floor: float | None = None,
+    cvar_alpha: float = 0.90,
+    sell_through_target: float | None = None,
+    sell_through_budget: float = 0.0,
+    link_suppliers: bool = True,
+    enforce_tiers: bool = True,
+    fee_in_ledger: bool = True,
+) -> MasterModel:
     W, keys = ledger.weeks, list(opts)
     p_w = np.asarray(scenario_weights, dtype=float)
     R = p_w.size
     h = highspy.Highs()
     h.setOptionValue("output_flag", False)
-    h.setOptionValue("threads", 1)                     # reproducible tie-breaking
+    h.setOptionValue("threads", 1)  # reproducible tie-breaking
     h.changeObjectiveSense(highspy.ObjSense.kMaximize)
 
     lo: list[float] = []
@@ -62,21 +71,20 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
 
     def col(lb: float, ub: float, c: float, integer: bool) -> int:
         j = len(lo)
-        lo.append(lb); up.append(ub); cost.append(c)
+        lo.append(lb)
+        up.append(ub)
+        cost.append(c)
         kind.append(highspy.HighsVarType.kInteger if integer else highspy.HighsVarType.kContinuous)
         if integer:
             binary.append(j)
         return j
 
-    w = {(k, j): col(0.0, 1.0, opts[k].options[j].value, True)
-         for k in keys for j in range(len(opts[k].options))}
+    w = {(k, j): col(0.0, 1.0, opts[k].options[j].value, True) for k in keys for j in range(len(opts[k].options))}
     used = sorted({o.supplier for k in keys for o in opts[k].options if o.supplier})
     z = {s: col(0.0, 1.0, -suppliers[s].fixed_fee, True) for s in used}
-    y = {(s, t): col(0.0, 1.0, 0.0, True)
-         for s in used for t in range(len(suppliers[s].tiers))}
+    y = {(s, t): col(0.0, 1.0, 0.0, True) for s in used for t in range(len(suppliers[s].tiers))}
     sigma = {k: col(0.0, INF, -(service_penalty or {}).get(k, 0.0), False) for k in keys}
-    chi = ([col(0.0, 1.0, -1e3 * float(p_w[r]), True) for r in range(R)]
-           if sell_through_target is not None else [])
+    chi = [col(0.0, 1.0, -1e3 * float(p_w[r]), True) for r in range(R)] if sell_through_target is not None else []
     # eta is always allocated (fixed at 0 when CVaR is off) so its type is int, not int | None.
     cvar_on = cvar_floor is not None
     eta = col(-INF if cvar_on else 0.0, INF if cvar_on else 0.0, 0.0, False)
@@ -99,11 +107,11 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
         nrow += 1
         return nrow - 1
 
-    for k in keys:                                                     # (1)
+    for k in keys:  # (1)
         row(1.0, 1.0, {w[k, j]: 1.0 for j in range(len(opts[k].options))})
 
     rows: list[int] = []
-    for t in range(W):                                                 # (2)
+    for t in range(W):  # (2)
         terms: dict[int, float] = {}
         for k in keys:
             for j, o in enumerate(opts[k].options):
@@ -116,11 +124,10 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
                     terms[z[s]] = terms.get(z[s], 0.0) + suppliers[s].fixed_fee
         rows.append(row(-INF, float(ledger.capacity[t]), terms))
 
-    for k in keys:                                                     # (3)
+    for k in keys:  # (3)
         beta = (service_floor or {}).get(k)
         if beta is not None:
-            terms = {w[k, j]: opts[k].options[j].service_level
-                     for j in range(len(opts[k].options))}
+            terms = {w[k, j]: opts[k].options[j].service_level for j in range(len(opts[k].options))}
             terms[sigma[k]] = 1.0
             row(float(beta), INF, terms)
 
@@ -128,33 +135,31 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
         for j, o in enumerate(opts[k].options):
             if o.supplier is None:
                 continue
-            if link_suppliers:                                         # (4)
+            if link_suppliers:  # (4)
                 row(-INF, 0.0, {w[k, j]: 1.0, z[o.supplier]: -1.0})
-            if enforce_tiers and o.tier is not None:                   # (6c)
+            if enforce_tiers and o.tier is not None:  # (6c)
                 row(-INF, 0.0, {w[k, j]: 1.0, y[o.supplier, o.tier]: -1.0})
 
     for s in used:
         mem = [(k, j, o) for k in keys for j, o in enumerate(opts[k].options) if o.supplier == s]
         terms = {w[k, j]: o.spend for k, j, o in mem}
-        terms[z[s]] = -suppliers[s].mov                                # (5)
+        terms[z[s]] = -suppliers[s].mov  # (5)
         row(0.0, INF, terms)
         if enforce_tiers:
-            for t, tier in enumerate(suppliers[s].tiers):              # (6a)
+            for t, tier in enumerate(suppliers[s].tiers):  # (6a)
                 tt = {w[k, j]: o.qual for k, j, o in mem}
                 tt[y[s, t]] = -tier.min_qualifying
                 row(0.0, INF, tt)
             tt = {y[s, t]: 1.0 for t in range(len(suppliers[s].tiers))}
-            tt[z[s]] = -1.0                                            # (6b)
+            tt[z[s]] = -1.0  # (6b)
             row(0.0, 0.0, tt)
 
-    if volume_cap is not None:                                         # (7)
-        row(-INF, float(volume_cap),
-            {w[k, j]: opts[k].options[j].vol for k in keys for j in range(len(opts[k].options))})
+    if volume_cap is not None:  # (7)
+        row(-INF, float(volume_cap), {w[k, j]: opts[k].options[j].vol for k in keys for j in range(len(opts[k].options))})
 
-    if cvar_floor is not None:                                         # (9)
+    if cvar_floor is not None:  # (9)
         for r in range(R):
-            terms = {w[k, j]: float(opts[k].options[j].scenario_margin[r])
-                     for k in keys for j in range(len(opts[k].options))}
+            terms = {w[k, j]: float(opts[k].options[j].scenario_margin[r]) for k in keys for j in range(len(opts[k].options))}
             terms[u[r]] = 1.0
             terms[eta] = -1.0
             row(0.0, INF, terms)
@@ -162,14 +167,13 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
         terms[eta] = 1.0
         row(float(cvar_floor), INF, terms)
 
-    if sell_through_target is not None:                                # (10)
+    if sell_through_target is not None:  # (10)
         big_m = float(sum(so.cap for so in opts.values())) * sell_through_target + 1.0
         for r in range(R):
             terms = {}
             for k in keys:
                 for j, o in enumerate(opts[k].options):
-                    terms[w[k, j]] = (float(o.scenario_sold[r])
-                                      - sell_through_target * o.stock_units)
+                    terms[w[k, j]] = float(o.scenario_sold[r]) - sell_through_target * o.stock_units
             terms[chi[r]] = big_m
             row(0.0, INF, terms)
         row(-INF, float(sell_through_budget), {chi[r]: float(p_w[r]) for r in range(R)})
@@ -177,8 +181,7 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
     return MasterModel(h, w, z, y, tuple(rows), {k: opts[k].options for k in keys}, W, tuple(binary))
 
 
-def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0.01,
-                 input_hash: str = "") -> PlanResult:
+def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0.01, input_hash: str = "") -> PlanResult:
     h = model.highs
     h.setOptionValue("time_limit", float(time_limit))
     h.setOptionValue("mip_rel_gap", float(gap))
@@ -186,8 +189,9 @@ def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0
     run_status = h.run()
     elapsed = time.perf_counter() - t0
     if run_status != highspy.HighsStatus.kOk:
-        return PlanResult(PlanStatus.ERROR, solver_seconds=elapsed, input_hash=input_hash,
-                          diagnostics=(f"HiGHS run() returned {run_status}",))
+        return PlanResult(
+            PlanStatus.ERROR, solver_seconds=elapsed, input_hash=input_hash, diagnostics=(f"HiGHS run() returned {run_status}",)
+        )
     info = h.getInfo()
     status = h.getModelStatus()
     obj = float(h.getObjectiveValue())
@@ -198,11 +202,17 @@ def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0
         elif status == highspy.HighsModelStatus.kTimeLimit:
             st = PlanStatus.TIMEOUT
         else:
-            st = PlanStatus.ERROR          # kNotset means "never solved", not "ran out of time"
-        return PlanResult(st, solver_seconds=elapsed, input_hash=input_hash,
-                          diagnostics=(f"no incumbent; HiGHS status {status}",))
+            st = PlanStatus.ERROR  # kNotset means "never solved", not "ran out of time"
+        return PlanResult(
+            st, solver_seconds=elapsed, input_hash=input_hash, diagnostics=(f"no incumbent; HiGHS status {status}",)
+        )
     chosen = {k: model.options[k][j] for (k, j), c in model.w.items() if sol.col_value[c] > 0.5}
     proven = status == highspy.HighsModelStatus.kOptimal
-    return PlanResult(PlanStatus.OPTIMAL if proven else PlanStatus.FEASIBLE,
-                      objective=obj, best_bound=float(getattr(info, "mip_dual_bound", obj)),
-                      chosen=chosen, solver_seconds=elapsed, input_hash=input_hash)
+    return PlanResult(
+        PlanStatus.OPTIMAL if proven else PlanStatus.FEASIBLE,
+        objective=obj,
+        best_bound=float(getattr(info, "mip_dual_bound", obj)),
+        chosen=chosen,
+        solver_seconds=elapsed,
+        input_hash=input_hash,
+    )

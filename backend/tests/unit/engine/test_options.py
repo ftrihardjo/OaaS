@@ -1,4 +1,5 @@
 """Property tests for src/engine/options.py (blueprint §12.2)."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -24,8 +25,9 @@ def _case(seed=0, perishable=False, n_skus=3):
 
 
 def _opts(m, scn, **kw):
-    return generate_options(scn, m.economics, m.supply, m.suppliers, weeks=WEEKS,
-                            shelf=m.shelf, lots=m.lots, review_days=m.review_days, **kw)
+    return generate_options(
+        scn, m.economics, m.supply, m.suppliers, weeks=WEEKS, shelf=m.shelf, lots=m.lots, review_days=m.review_days, **kw
+    )
 
 
 @pytest.mark.parametrize("perishable", [False, True])
@@ -50,12 +52,18 @@ def test_value_matches_the_value_curve_at_the_same_tier_price(perishable):
         for o in so.options[1:]:
             if perishable:
                 i = scn.index(key)
-                phi = fefo_phi(scn.daily[:, i, :], scn.lead_days[:, i], m.shelf[key], o.qty,
-                               m.lots.get(key, ()), weights=scn.weights, allow_truncation=True).phi
+                phi = fefo_phi(
+                    scn.daily[:, i, :],
+                    scn.lead_days[:, i],
+                    m.shelf[key],
+                    o.qty,
+                    m.lots.get(key, ()),
+                    weights=scn.weights,
+                    allow_truncation=True,
+                ).phi
             else:
                 k = np.arange(1, o.qty + 1)
-                phi = (scn.weights[:, None]
-                       * (dem[:, j, None] >= econ.inventory_position + k[None, :])).sum(axis=0)
+                phi = (scn.weights[:, None] * (dem[:, j, None] >= econ.inventory_position + k[None, :])).sum(axis=0)
             vc = build_value_curve(phi, econ, perishable=perishable, unit_cost=o.meta["unit_cost"])
             assert o.value == pytest.approx(float(vc.net(o.qty)), rel=1e-8, abs=1e-6)
 
@@ -81,7 +89,7 @@ def test_cash_is_one_outflow_in_the_payment_week_and_equals_the_purchase(perisha
             assert np.count_nonzero(o.cash) == 1
             assert o.cum_cash[-1] == pytest.approx(o.cash[week])
             assert o.meta["payment_beyond_horizon"] == (term >= WEEKS)
-            assert o.spend == pytest.approx(o.qty * m.economics[key].unit_cost)   # list, for MOV
+            assert o.spend == pytest.approx(o.qty * m.economics[key].unit_cost)  # list, for MOV
 
 
 def test_null_option_carries_the_baseline_service_and_no_stock():
@@ -90,8 +98,7 @@ def test_null_option_carries_the_baseline_service_and_no_stock():
     for j, key in enumerate(scn.keys):
         null = _opts(m, scn)[key].options[0]
         assert null.is_null and null.value == 0.0 and null.spend == 0.0
-        assert null.service_level == pytest.approx(
-            float(np.dot(scn.weights, dem[:, j] <= m.economics[key].inventory_position)))
+        assert null.service_level == pytest.approx(float(np.dot(scn.weights, dem[:, j] <= m.economics[key].inventory_position)))
         np.testing.assert_array_equal(null.cash, np.zeros(WEEKS))
 
 
@@ -108,7 +115,7 @@ def test_deeper_tier_costs_less_and_is_worth_more(seed):
             for tau in range(len(terms.tiers) - 1):
                 a, b = tiers[tau], tiers[tau + 1]
                 assert b.meta["unit_cost"] < a.meta["unit_cost"]
-                assert b.value > a.value                     # same units, cheaper stock
+                assert b.value > a.value  # same units, cheaper stock
                 assert b.cash.sum() < a.cash.sum()
 
 
@@ -140,8 +147,15 @@ def test_perishable_sold_units_are_min_of_q_and_the_unlimited_lot():
     m, scn = _case(perishable=True)
     for key, so in _opts(m, scn).items():
         i = scn.index(key)
-        n_r = fefo_phi(scn.daily[:, i, :], scn.lead_days[:, i], m.shelf[key], so.cap,
-                       m.lots.get(key, ()), weights=scn.weights, allow_truncation=True).new_lot_demand
+        n_r = fefo_phi(
+            scn.daily[:, i, :],
+            scn.lead_days[:, i],
+            m.shelf[key],
+            so.cap,
+            m.lots.get(key, ()),
+            weights=scn.weights,
+            allow_truncation=True,
+        ).new_lot_demand
         for o in so.options[1:]:
             np.testing.assert_allclose(o.scenario_sold, np.minimum(o.qty, n_r))
 
@@ -149,9 +163,16 @@ def test_perishable_sold_units_are_min_of_q_and_the_unlimited_lot():
 def test_void_shelf_life_yields_only_the_null_option():
     m, scn = _case(perishable=True)
     key = scn.keys[0]
-    so = sku_options(scn, key, m.economics[key], m.supply[key],
-                     m.suppliers[m.supply[key].supplier], weeks=WEEKS,
-                     shelf=ShelfLifeSpec(5, 5), review_days=m.review_days)
+    so = sku_options(
+        scn,
+        key,
+        m.economics[key],
+        m.supply[key],
+        m.suppliers[m.supply[key].supplier],
+        weeks=WEEKS,
+        shelf=ShelfLifeSpec(5, 5),
+        review_days=m.review_days,
+    )
     assert len(so.options) == 1 and so.options[0].is_null and so.cap == 0
     assert any("W <= 0" in d for d in so.diagnostics)
 
@@ -162,11 +183,15 @@ def test_payment_beyond_the_horizon_is_clamped_not_dropped():
     key = scn.keys[0]
     sup = m.supply[key]
     terms = m.suppliers[sup.supplier]
-    long_terms = type(terms)(terms.supplier, mov=terms.mov, fixed_fee=terms.fixed_fee,
-                             payment_term_weeks=WEEKS + 3, tiers=terms.tiers,
-                             lead_time=terms.lead_time)
-    so = sku_options(scn, key, m.economics[key], sup, long_terms, weeks=WEEKS,
-                     review_days=m.review_days)
+    long_terms = type(terms)(
+        terms.supplier,
+        mov=terms.mov,
+        fixed_fee=terms.fixed_fee,
+        payment_term_weeks=WEEKS + 3,
+        tiers=terms.tiers,
+        lead_time=terms.lead_time,
+    )
+    so = sku_options(scn, key, m.economics[key], sup, long_terms, weeks=WEEKS, review_days=m.review_days)
     for o in so.options[1:]:
         assert o.cash[-1] > 0.0 and o.meta["payment_beyond_horizon"] is True
     assert so.diagnostics
@@ -178,8 +203,7 @@ def test_reduced_cost_is_the_value_minus_the_priced_payments():
     for so in _opts(m, scn).values():
         for o in so.options:
             assert reduced_cost(o, np.zeros(WEEKS)) == pytest.approx(o.value)
-            assert reduced_cost(o, lam) == pytest.approx(
-                o.value - float(np.dot(lam, o.cash)), rel=1e-9)
+            assert reduced_cost(o, lam) == pytest.approx(o.value - float(np.dot(lam, o.cash)), rel=1e-9)
     o = next(iter(_opts(m, scn).values())).options[-1]
     with pytest.raises(ValueError):
         reduced_cost(o, np.zeros(WEEKS - 1))
@@ -206,8 +230,7 @@ def test_tier_discount_outside_zero_one_is_rejected():
     key = scn.keys[0]
     sup = m.supply[key]
     t = m.suppliers[sup.supplier]
-    bad = type(t)(t.supplier, tiers=(PriceTier(0.0, 0.0), PriceTier(100.0, 1.5)),
-                  lead_time=t.lead_time)
+    bad = type(t)(t.supplier, tiers=(PriceTier(0.0, 0.0), PriceTier(100.0, 1.5)), lead_time=t.lead_time)
     with pytest.raises(ValueError, match="unit_discount"):
         sku_options(scn, key, m.economics[key], sup, bad, weeks=WEEKS, review_days=m.review_days)
 
@@ -227,17 +250,25 @@ def test_weeks_must_be_positive():
     m, scn = _case()
     key = scn.keys[0]
     with pytest.raises(ValueError, match="weeks"):
-        sku_options(scn, key, m.economics[key], m.supply[key],
-                    m.suppliers[m.supply[key].supplier], weeks=0, review_days=m.review_days)
+        sku_options(
+            scn, key, m.economics[key], m.supply[key], m.suppliers[m.supply[key].supplier], weeks=0, review_days=m.review_days
+        )
 
 
 def test_unknown_tier_basis_is_rejected():
     m, scn = _case()
     key = scn.keys[0]
     with pytest.raises(ValueError, match="tier basis"):
-        sku_options(scn, key, m.economics[key], m.supply[key],
-                    m.suppliers[m.supply[key].supplier], weeks=WEEKS,
-                    review_days=m.review_days, tier_basis="volume")
+        sku_options(
+            scn,
+            key,
+            m.economics[key],
+            m.supply[key],
+            m.suppliers[m.supply[key].supplier],
+            weeks=WEEKS,
+            review_days=m.review_days,
+            tier_basis="volume",
+        )
 
 
 def test_a_zero_cap_yields_only_the_null_option():
@@ -245,17 +276,15 @@ def test_a_zero_cap_yields_only_the_null_option():
     m, scn = _case()
     key = scn.keys[0]
     econ = SkuEconomics(price=10.0, unit_cost=9.99, leftover_value=0.0, inventory_position=100.0)
-    so = sku_options(scn, key, econ, SkuSupply(key, "S1", moq=0, case_pack=1),
-                     SupplierTerms("S1", mov=0.0, lead_time=lognormal_qf(10.0, 3.0)),
-                     weeks=WEEKS, review_days=m.review_days)
+    so = sku_options(
+        scn,
+        key,
+        econ,
+        SkuSupply(key, "S1", moq=0, case_pack=1),
+        SupplierTerms("S1", mov=0.0, lead_time=lognormal_qf(10.0, 3.0)),
+        weeks=WEEKS,
+        review_days=m.review_days,
+    )
     assert len(so.options) == 1 and so.options[0].is_null and so.cap == 0
     assert any("cap is zero" in d for d in so.diagnostics)
 
-
-def test_unknown_tier_basis_is_rejected():
-    m, scn = _case()
-    key = scn.keys[0]
-    with pytest.raises(ValueError, match="tier basis"):
-        sku_options(scn, key, m.economics[key], m.supply[key],
-                    m.suppliers[m.supply[key].supplier], weeks=WEEKS,
-                    review_days=m.review_days, tier_basis="volume")

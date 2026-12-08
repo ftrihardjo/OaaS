@@ -1,4 +1,5 @@
 """Property tests for src/engine/leadtime.py (blueprint §4.3)."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -41,6 +42,7 @@ def _receipts(rng, n, mean=14.0, cv=0.45):
 
 # ------------------------------------------------------------------ observations
 
+
 @NO_DEADLINE
 @given(st.lists(st.floats(0.0, 500.0, **finite), min_size=1, max_size=20), st.data())
 def test_observations_split_into_received_and_open(days, data):
@@ -50,13 +52,19 @@ def test_observations_split_into_received_and_open(days, data):
     assert o.n_uncensored + o.n_censored == len(d) and o.n_censored == int(c.sum())
     assert o.days.dtype == float and o.censored.dtype == bool
     flat = LeadTimeObservations.from_array(d.reshape(1, -1), c.reshape(1, -1))
-    np.testing.assert_array_equal(flat.days, o.days)          # from_array ravels
+    np.testing.assert_array_equal(flat.days, o.days)  # from_array ravels
 
 
-@pytest.mark.parametrize("days,cens", [
-    ([1.0, 2.0], [True]), ([[1.0, 2.0]], [[False, False]]),
-    ([1.0, np.nan], [False, False]), ([1.0, np.inf], [False, False]), ([-1.0], [False]),
-])
+@pytest.mark.parametrize(
+    "days,cens",
+    [
+        ([1.0, 2.0], [True]),
+        ([[1.0, 2.0]], [[False, False]]),
+        ([1.0, np.nan], [False, False]),
+        ([1.0, np.inf], [False, False]),
+        ([-1.0], [False]),
+    ],
+)
 def test_observations_reject_bad_input(days, cens):
     with pytest.raises(ValueError):
         LeadTimeObservations(days, cens)
@@ -79,7 +87,7 @@ def test_censoring_only_resolves_as_as_of_advances(lead, t_lo, t_hi):
     lo, hi = sorted((t_lo, t_hi))
     a = observations_from_dates(order, receipt, order[0] + np.timedelta64(lo, "D"))
     b = observations_from_dates(order, receipt, order[0] + np.timedelta64(hi, "D"))
-    assert bool(b.censored[0]) <= bool(a.censored[0])         # never un-resolves
+    assert bool(b.censored[0]) <= bool(a.censored[0])  # never un-resolves
     assert b.days[0] >= a.days[0]
     if not a.censored[0]:
         assert not b.censored[0] and b.days[0] == a.days[0] == float(lead)
@@ -95,15 +103,14 @@ def test_observations_from_dates_rejects_impossible_history():
     with pytest.raises(ValueError, match="must not contain NaT"):
         observations_from_dates(np.array(["NaT"], dtype="datetime64[D]"), r, "2026-02-01")
     with pytest.raises(ValueError, match="same length"):
-        observations_from_dates(o, np.array(["2026-01-12", "2026-01-13"], dtype="datetime64[D]"),
-                                "2026-02-01")
+        observations_from_dates(o, np.array(["2026-01-12", "2026-01-13"], dtype="datetime64[D]"), "2026-02-01")
 
 
 # ------------------------------------------------------------------ parametrisation contract
 
+
 @NO_DEADLINE
-@given(st.sampled_from(["lognormal", "gamma"]), st.floats(0.5, 200.0, **finite),
-       st.floats(0.05, 2.5, **finite))
+@given(st.sampled_from(["lognormal", "gamma"]), st.floats(0.5, 200.0, **finite), st.floats(0.05, 2.5, **finite))
 def test_both_families_are_parametrised_by_mean_and_cv(family, mean, cv):
     """exp(eta) = mean excess, exp(zeta) = its CV, for BOTH families. Without this, shrinking
     (eta, zeta) across suppliers would mix incompatible scales."""
@@ -113,8 +120,12 @@ def test_both_families_are_parametrised_by_mean_and_cv(family, mean, cv):
 
 
 @NO_DEADLINE
-@given(st.sampled_from(["lognormal", "gamma"]), st.floats(0.5, 100.0, **finite),
-       st.floats(0.05, 2.0, **finite), st.floats(0.0, 30.0, **finite))
+@given(
+    st.sampled_from(["lognormal", "gamma"]),
+    st.floats(0.5, 100.0, **finite),
+    st.floats(0.05, 2.0, **finite),
+    st.floats(0.0, 30.0, **finite),
+)
 def test_fit_moments_and_quantile_function(family, mean, cv, shift):
     f = prior_fit(shift + mean, cv, shift=shift, family=family)
     assert f.mean_days == pytest.approx(shift + mean, rel=1e-9)
@@ -140,8 +151,7 @@ def test_unknown_family_is_rejected():
         fit_lead_time([5.0, 6.0, 7.0], family="weibull")
 
 
-@pytest.mark.parametrize("mean,cv,shift",
-                         [(0.0, 0.4, 0.0), (5.0, 0.0, 0.0), (5.0, 0.4, -1.0), (5.0, 0.4, 5.0)])
+@pytest.mark.parametrize("mean,cv,shift", [(0.0, 0.4, 0.0), (5.0, 0.0, 0.0), (5.0, 0.4, -1.0), (5.0, 0.4, 5.0)])
 def test_prior_fit_rejects_impossible_parameters(mean, cv, shift):
     with pytest.raises(ValueError):
         prior_fit(mean, cv, shift=shift)
@@ -177,6 +187,7 @@ def test_fit_from_stated_rejects_non_positive_inputs(stated, bias):
 
 # ------------------------------------------------------------------ censored MLE
 
+
 @SLOW
 @given(st.integers(0, 2**31 - 1))
 def test_censoring_keeps_the_mean_while_naive_handling_biases_it_low(seed):
@@ -202,8 +213,7 @@ def test_censoring_keeps_the_mean_while_naive_handling_biases_it_low(seed):
 def test_mle_recovers_the_generating_parameters(family):
     rng = np.random.default_rng(11)
     mean, cv = 12.0, 0.6
-    x = np.maximum(_dist(family, np.log(mean), np.log(cv)).rvs(4000, random_state=rng),
-                   MIN_EXCESS_DAYS)
+    x = np.maximum(_dist(family, np.log(mean), np.log(cv)).rvs(4000, random_state=rng), MIN_EXCESS_DAYS)
     f = fit_lead_time(x, family=family)
     assert f.mean_days == pytest.approx(mean, rel=0.06)
     assert f.cv == pytest.approx(cv, rel=0.12)
@@ -268,14 +278,17 @@ def test_standard_errors_shrink_with_sample_size(n):
 
 # ------------------------------------------------------------------ empirical-Bayes blocks
 
+
 @NO_DEADLINE
-@given(st.lists(st.floats(-5.0, 5.0, **finite), min_size=2, max_size=8),
-       st.lists(st.floats(0.01, 2.0, **finite), min_size=2, max_size=8))
+@given(
+    st.lists(st.floats(-5.0, 5.0, **finite), min_size=2, max_size=8),
+    st.lists(st.floats(0.01, 2.0, **finite), min_size=2, max_size=8),
+)
 def test_tau2_is_non_negative_and_zero_for_identical_estimates(theta, var):
     n = min(len(theta), len(var))
     t, v = np.array(theta[:n]), np.array(var[:n])
     assert estimate_tau2(t, v) >= 0.0
-    assert estimate_tau2(np.full(n, 1.7), v) == 0.0      # Q = 0 < k-1 -> clamped
+    assert estimate_tau2(np.full(n, 1.7), v) == 0.0  # Q = 0 < k-1 -> clamped
 
 
 def test_tau2_hand_example_and_guards():
@@ -290,8 +303,7 @@ def test_tau2_hand_example_and_guards():
 
 
 @NO_DEADLINE
-@given(st.lists(st.floats(-5.0, 5.0, **finite), min_size=2, max_size=6),
-       st.floats(0.0, 50.0, **finite))
+@given(st.lists(st.floats(-5.0, 5.0, **finite), min_size=2, max_size=6), st.floats(0.0, 50.0, **finite))
 def test_pooled_mean_with_equal_variances_is_the_arithmetic_mean(theta, tau2):
     t = np.array(theta)
     p = pooled_mean(t, np.ones(len(t)), tau2)
@@ -304,8 +316,12 @@ def test_pooled_mean_weights_by_precision_when_tau2_is_zero():
 
 
 @NO_DEADLINE
-@given(st.floats(-5.0, 5.0, **finite), st.floats(0.01, 10.0, **finite),
-       st.floats(-5.0, 5.0, **finite), st.floats(0.01, 10.0, **finite))
+@given(
+    st.floats(-5.0, 5.0, **finite),
+    st.floats(0.01, 10.0, **finite),
+    st.floats(-5.0, 5.0, **finite),
+    st.floats(0.01, 10.0, **finite),
+)
 def test_shrink_is_a_precision_weighted_average_with_a_smaller_variance(theta, var, pm, pv):
     post, pvar, b = shrink(theta, var, pm, pv)
     assert b == pytest.approx(var / (var + pv))
@@ -326,39 +342,37 @@ def test_shrink_limits_are_pure_data_and_pure_prior():
 
 # ------------------------------------------------------------------ stated bias
 
+
 def _flat_fit(mean, source="data"):
     return LeadTimeFit("lognormal", 0.0, float(np.log(mean)), 0.0, source=source)
 
 
 def test_stated_bias_needs_three_suppliers_and_is_the_geometric_mean_ratio():
     fits = {k: _flat_fit(20.0) for k in "AB"}
-    assert learn_stated_bias(fits, {"A": 10.0, "B": 10.0}) == (DEFAULT_STATED_BIAS, 0.25 ** 2)
+    assert learn_stated_bias(fits, {"A": 10.0, "B": 10.0}) == (DEFAULT_STATED_BIAS, 0.25**2)
     fits["C"] = _flat_fit(20.0)
     bias, var = learn_stated_bias(fits, {k: 10.0 for k in "ABC"})
-    assert bias == pytest.approx(2.0) and var == pytest.approx(0.05 ** 2)
+    assert bias == pytest.approx(2.0) and var == pytest.approx(0.05**2)
 
 
 def test_only_data_source_fits_teach_the_bias():
-    fits = {"A": _flat_fit(20.0), "B": _flat_fit(20.0, "shrunk"),
-            "C": _flat_fit(20.0, "stated_prior")}
+    fits = {"A": _flat_fit(20.0), "B": _flat_fit(20.0, "shrunk"), "C": _flat_fit(20.0, "stated_prior")}
     assert learn_stated_bias(fits, {k: 10.0 for k in "ABC"})[0] == DEFAULT_STATED_BIAS
 
 
 def test_learned_bias_is_clipped_to_a_sane_range():
-    assert learn_stated_bias({k: _flat_fit(1000.0) for k in "ABC"},
-                             {k: 1.0 for k in "ABC"})[0] == 4.0
-    assert learn_stated_bias({k: _flat_fit(0.1) for k in "ABC"},
-                             {k: 100.0 for k in "ABC"})[0] == 0.5
+    assert learn_stated_bias({k: _flat_fit(1000.0) for k in "ABC"}, {k: 1.0 for k in "ABC"})[0] == 4.0
+    assert learn_stated_bias({k: _flat_fit(0.1) for k in "ABC"}, {k: 100.0 for k in "ABC"})[0] == 0.5
 
 
 # ------------------------------------------------------------------ the hierarchy
+
 
 @NO_DEADLINE
 @given(st.integers(0, 2**31 - 1))
 def test_hierarchy_covers_every_supplier_and_is_deterministic(seed):
     rng = np.random.default_rng(seed)
-    data = {"rich": _receipts(rng, 60), "sparse": _receipts(rng, 2),
-            "one": _receipts(rng, 1), "empty": np.array([])}
+    data = {"rich": _receipts(rng, 60), "sparse": _receipts(rng, 2), "one": _receipts(rng, 1), "empty": np.array([])}
     a, b = fit_hierarchy(data), fit_hierarchy(data)
     assert set(a) == set(data)
     for k in data:
@@ -382,19 +396,23 @@ def test_more_receipts_mean_less_shrinkage(seed):
 
 def test_a_supplier_with_no_receipts_gets_a_prior_between_the_quote_and_the_portfolio():
     rng = np.random.default_rng(1)
-    out = fit_hierarchy({"known": _receipts(rng, 80, mean=20.0), "new": np.array([])},
-                        stated={"new": 10.0})
+    out = fit_hierarchy({"known": _receipts(rng, 80, mean=20.0), "new": np.array([])}, stated={"new": 10.0})
     f = out["new"]
     assert f.n_obs == 0 and f.shrinkage == 1.0 and f.source == "stated_prior"
     lo, hi = sorted((10.0 * DEFAULT_STATED_BIAS, out["known"].mean_days))
-    assert lo - 1e-9 <= f.mean_days <= hi + 1e-9      # precision-weighted, so bracketed
+    assert lo - 1e-9 <= f.mean_days <= hi + 1e-9  # precision-weighted, so bracketed
 
 
 def test_category_pooling_separates_fast_and_slow_categories():
     rng = np.random.default_rng(2)
-    data = {"a1": _receipts(rng, 60, mean=8.0), "a2": _receipts(rng, 60, mean=9.0),
-            "b1": _receipts(rng, 60, mean=30.0),
-            "a_new": np.array([]), "b_new": np.array([]), "orphan": np.array([])}
+    data = {
+        "a1": _receipts(rng, 60, mean=8.0),
+        "a2": _receipts(rng, 60, mean=9.0),
+        "b1": _receipts(rng, 60, mean=30.0),
+        "a_new": np.array([]),
+        "b_new": np.array([]),
+        "orphan": np.array([]),
+    }
     parents = {"a1": "A", "a2": "A", "b1": "B", "a_new": "A", "b_new": "B"}
     out = fit_hierarchy(data, parent_of=parents)
     assert out["a_new"].source == out["b_new"].source == "category_prior"
@@ -404,10 +422,9 @@ def test_category_pooling_separates_fast_and_slow_categories():
 
 def test_sparse_suppliers_update_the_mean_but_keep_the_prior_cv():
     rng = np.random.default_rng(4)
-    out = fit_hierarchy({"anchor": _receipts(rng, 100, mean=15.0, cv=0.5),
-                         "sparse": _receipts(rng, 2, mean=40.0)}, min_obs=4)
+    out = fit_hierarchy({"anchor": _receipts(rng, 100, mean=15.0, cv=0.5), "sparse": _receipts(rng, 2, mean=40.0)}, min_obs=4)
     assert out["sparse"].n_obs == 2 and out["sparse"].source == "shrunk"
-    assert out["sparse"].zeta == pytest.approx(out["anchor"].zeta)   # one own fit -> prior == it
+    assert out["sparse"].zeta == pytest.approx(out["anchor"].zeta)  # one own fit -> prior == it
 
 
 def test_only_open_orders_count_as_no_receipts():
@@ -448,4 +465,4 @@ def test_identical_receipts_have_zero_mad_and_are_never_trimmed():
     assert f.cv == pytest.approx(CV_BOUNDS[0], rel=1e-6)
     assert f.mean_days == pytest.approx(10.0 * np.exp(0.5 * s2), rel=1e-6)
     g = fit_lead_time(np.append(x, 1000.0), outlier_z=4.0)
-    assert g.n_dropped == 0 and g.n_obs == 13      # MAD still 0 -> the outlier survives
+    assert g.n_dropped == 0 and g.n_obs == 13  # MAD still 0 -> the outlier survives

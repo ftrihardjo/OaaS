@@ -24,6 +24,7 @@ Hierarchical shrinkage (empirical Bayes, fit_hierarchy())
 The result is a LeadTimeFit; fit.quantile_function() is the QuantileFunction that goes into SupplierTerms.lead_time
 and then into scenarios.generate_scenarios().  Pure numpy/scipy; fully deterministic.
 """
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -42,13 +43,13 @@ Family = Literal["lognormal", "gamma"]
 LEAD_LEVELS = np.unique(np.concatenate([DEFAULT_LEVELS, [0.995, 0.999]]))
 LEAD_LEVELS.setflags(write=False)
 
-MIN_EXCESS_DAYS = 0.5                    # observations are whole days: a same-day receipt counts as half a day
+MIN_EXCESS_DAYS = 0.5  # observations are whole days: a same-day receipt counts as half a day
 CV_BOUNDS = (0.02, 3.0)
-DEFAULT_MEAN_DAYS = 14.0                 # weak portfolio-free defaults, used only when nothing else is known
+DEFAULT_MEAN_DAYS = 14.0  # weak portfolio-free defaults, used only when nothing else is known
 DEFAULT_CV = 0.40
-DEFAULT_STATED_BIAS = 1.25               # suppliers' quoted lead times are optimistic; used until it can be learned
-WEAK_TAU2_ETA = 0.35 ** 2                # prior spread between suppliers when too few suppliers have data
-WEAK_TAU2_ZETA = 0.30 ** 2
+DEFAULT_STATED_BIAS = 1.25  # suppliers' quoted lead times are optimistic; used until it can be learned
+WEAK_TAU2_ETA = 0.35**2  # prior spread between suppliers when too few suppliers have data
+WEAK_TAU2_ZETA = 0.30**2
 TAU2_FLOOR = 1e-6
 
 
@@ -56,6 +57,7 @@ TAU2_FLOOR = 1e-6
 @dataclass(frozen=True, eq=False)
 class LeadTimeObservations:
     """days: the lead time if received, or the age of the open order if censored (true lead time > days)."""
+
     days: np.ndarray
     censored: np.ndarray
 
@@ -128,11 +130,11 @@ class LeadTimeFit:
     shift: float
     eta: float
     zeta: float
-    n_obs: int = 0                       # uncensored observations used
+    n_obs: int = 0  # uncensored observations used
     n_censored: int = 0
-    n_dropped: int = 0                   # trimmed as outliers
-    source: str = "data"                 # data | shrunk | stated_prior | category_prior | global_prior
-    shrinkage: float = 0.0               # B for eta: 0 = pure data, 1 = pure prior
+    n_dropped: int = 0  # trimmed as outliers
+    source: str = "data"  # data | shrunk | stated_prior | category_prior | global_prior
+    shrinkage: float = 0.0  # B for eta: 0 = pure data, 1 = pure prior
     se_eta: float = 0.0
     se_zeta: float = 0.0
 
@@ -156,8 +158,16 @@ class LeadTimeFit:
         return QuantileFunction.from_ppf(self.ppf, np.asarray(levels, dtype=float), floor=self.shift)
 
 
-def prior_fit(mean_days: float, cv: float = DEFAULT_CV, *, shift: float = 0.0, family: Family = "lognormal",
-              source: str = "global_prior", se_eta: float = 0.0, se_zeta: float = 0.0) -> LeadTimeFit:
+def prior_fit(
+    mean_days: float,
+    cv: float = DEFAULT_CV,
+    *,
+    shift: float = 0.0,
+    family: Family = "lognormal",
+    source: str = "global_prior",
+    se_eta: float = 0.0,
+    se_zeta: float = 0.0,
+) -> LeadTimeFit:
     """A fit built from a mean and CV instead of data (a stated or portfolio-level lead time)."""
     if not (mean_days > shift >= 0 and cv > 0):
         raise ValueError("need mean_days > shift >= 0 and cv > 0")
@@ -166,13 +176,18 @@ def prior_fit(mean_days: float, cv: float = DEFAULT_CV, *, shift: float = 0.0, f
     return LeadTimeFit(family, float(shift), eta, zeta, 0, 0, 0, source, 1.0, se_eta, se_zeta)
 
 
-def fit_from_stated(stated_days: float, *, bias: float = DEFAULT_STATED_BIAS, cv: float = DEFAULT_CV,
-                    shift: float = 0.0, family: Family = "lognormal") -> LeadTimeFit:
+def fit_from_stated(
+    stated_days: float,
+    *,
+    bias: float = DEFAULT_STATED_BIAS,
+    cv: float = DEFAULT_CV,
+    shift: float = 0.0,
+    family: Family = "lognormal",
+) -> LeadTimeFit:
     """Lead time for a supplier with no history: its quoted lead time times a bias (quotes are optimistic)."""
     if not (stated_days > 0 and bias > 0):
         raise ValueError("stated_days and bias must be positive")
-    return prior_fit(max(stated_days * bias, shift + MIN_EXCESS_DAYS), cv, shift=shift, family=family,
-                     source="stated_prior")
+    return prior_fit(max(stated_days * bias, shift + MIN_EXCESS_DAYS), cv, shift=shift, family=family, source="stated_prior")
 
 
 # --------------------------------------------------------------------------- maximum likelihood with censoring
@@ -226,8 +241,14 @@ def _as_obs(x: LeadTimeObservations | ArrayLike) -> LeadTimeObservations:
     return x if isinstance(x, LeadTimeObservations) else LeadTimeObservations.from_array(x)
 
 
-def fit_lead_time(obs: LeadTimeObservations | ArrayLike, *, family: Family | Literal["auto"] = "lognormal",
-                  shift: float | Literal["auto"] = 0.0, min_obs: int = 2, outlier_z: float = 6.0) -> LeadTimeFit | None:
+def fit_lead_time(
+    obs: LeadTimeObservations | ArrayLike,
+    *,
+    family: Family | Literal["auto"] = "lognormal",
+    shift: float | Literal["auto"] = 0.0,
+    min_obs: int = 2,
+    outlier_z: float = 6.0,
+) -> LeadTimeFit | None:
     """Maximum-likelihood fit of one supplier's lead times. Returns None when fewer than `min_obs` receipts remain.
 
     shift="auto" estimates a minimum transit time by profile likelihood (needs >= 15 receipts and a clear gain,
@@ -256,7 +277,7 @@ def fit_lead_time(obs: LeadTimeObservations | ArrayLike, *, family: Family | Lit
     else:
         sh = 0.0 if isinstance(shift, str) else float(shift)
 
-    best = min(((fit_at(sh, f), f) for f in fams), key=lambda t: 4.0 - 2.0 * t[0][2])   # AIC: both have 2 parameters
+    best = min(((fit_at(sh, f), f) for f in fams), key=lambda t: 4.0 - 2.0 * t[0][2])  # AIC: both have 2 parameters
     (eta, zeta, _), fam = best
     se_eta, se_zeta = _standard_errors(zeta, len(unc))
     return LeadTimeFit(fam, sh, eta, zeta, len(unc), len(cens), n_dropped, "data", 0.0, se_eta, se_zeta)
@@ -273,7 +294,7 @@ def estimate_tau2(theta: ArrayLike, var: ArrayLike) -> float:
     w = 1.0 / v
     mean = float((w * t).sum() / w.sum())
     q = float((w * (t - mean) ** 2).sum())
-    denom = float(w.sum() - (w ** 2).sum() / w.sum())
+    denom = float(w.sum() - (w**2).sum() / w.sum())
     return max(0.0, (q - (len(t) - 1)) / denom) if denom > 0 else 0.0
 
 
@@ -293,24 +314,34 @@ def shrink(theta: ArrayLike, var: ArrayLike, prior_mean: ArrayLike, prior_var: A
     return b * pm + (1.0 - b) * t, (1.0 - b) * v, b
 
 
-def learn_stated_bias(fits: Mapping[str, LeadTimeFit], stated: Mapping[str, float], *,
-                      min_suppliers: int = 3) -> tuple[float, float]:
+def learn_stated_bias(
+    fits: Mapping[str, LeadTimeFit], stated: Mapping[str, float], *, min_suppliers: int = 3
+) -> tuple[float, float]:
     """(bias, variance of the log ratio): how much longer actual mean lead times are than the quoted ones.
 
     Uses suppliers with data and a quote; below `min_suppliers` it returns the default bias with a weak variance."""
-    r = [float(np.log(f.mean_days / stated[k])) for k, f in fits.items()
-         if f.source == "data" and k in stated and stated[k] > 0]
+    r = [
+        float(np.log(f.mean_days / stated[k])) for k, f in fits.items() if f.source == "data" and k in stated and stated[k] > 0
+    ]
     if len(r) < min_suppliers:
-        return DEFAULT_STATED_BIAS, 0.25 ** 2
-    return float(np.clip(np.exp(np.mean(r)), 0.5, 4.0)), max(float(np.var(r, ddof=1)), 0.05 ** 2)
+        return DEFAULT_STATED_BIAS, 0.25**2
+    return float(np.clip(np.exp(np.mean(r)), 0.5, 4.0)), max(float(np.var(r, ddof=1)), 0.05**2)
 
 
 # --------------------------------------------------------------------------- the hierarchy
-def fit_hierarchy(data: Mapping[str, LeadTimeObservations | ArrayLike], *,
-                  parent_of: Mapping[str, str | None] | None = None, stated: Mapping[str, float] | None = None,
-                  family: Family = "lognormal", shift: float | Mapping[str, float] = 0.0, min_obs: int = 4,
-                  outlier_z: float = 6.0, category_pseudo_groups: float = 3.0,
-                  default_mean_days: float = DEFAULT_MEAN_DAYS, default_cv: float = DEFAULT_CV) -> dict[str, LeadTimeFit]:
+def fit_hierarchy(
+    data: Mapping[str, LeadTimeObservations | ArrayLike],
+    *,
+    parent_of: Mapping[str, str | None] | None = None,
+    stated: Mapping[str, float] | None = None,
+    family: Family = "lognormal",
+    shift: float | Mapping[str, float] = 0.0,
+    min_obs: int = 4,
+    outlier_z: float = 6.0,
+    category_pseudo_groups: float = 3.0,
+    default_mean_days: float = DEFAULT_MEAN_DAYS,
+    default_cv: float = DEFAULT_CV,
+) -> dict[str, LeadTimeFit]:
     """One LeadTimeFit per key, shrunk toward its category and the portfolio.
 
     data: supplier -> receipts (suppliers with no receipts are allowed: pass an empty array).
@@ -329,15 +360,19 @@ def fit_hierarchy(data: Mapping[str, LeadTimeObservations | ArrayLike], *,
     for k, (o, dropped) in obs.items():
         f = fit_lead_time(o, family=family, shift=sh[k], min_obs=min_obs, outlier_z=0.0)
         if f is not None:
-            own[k] = LeadTimeFit(f.family, f.shift, f.eta, f.zeta, f.n_obs, f.n_censored, dropped, "data", 0.0,
-                                 f.se_eta, f.se_zeta)
+            own[k] = LeadTimeFit(
+                f.family, f.shift, f.eta, f.zeta, f.n_obs, f.n_censored, dropped, "data", 0.0, f.se_eta, f.se_zeta
+            )
 
     # 2. portfolio prior over (eta, zeta)
     keys = list(own)
     if len(keys) >= 2:
-        eta_h = np.array([own[k].eta for k in keys]); ze_h = np.array([own[k].zeta for k in keys])
-        v_eta = np.array([own[k].se_eta ** 2 for k in keys]); v_ze = np.array([own[k].se_zeta ** 2 for k in keys])
-        tau_eta = max(estimate_tau2(eta_h, v_eta), TAU2_FLOOR); tau_ze = max(estimate_tau2(ze_h, v_ze), TAU2_FLOOR)
+        eta_h = np.array([own[k].eta for k in keys])
+        ze_h = np.array([own[k].zeta for k in keys])
+        v_eta = np.array([own[k].se_eta ** 2 for k in keys])
+        v_ze = np.array([own[k].se_zeta ** 2 for k in keys])
+        tau_eta = max(estimate_tau2(eta_h, v_eta), TAU2_FLOOR)
+        tau_ze = max(estimate_tau2(ze_h, v_ze), TAU2_FLOOR)
         g_eta, g_ze = pooled_mean(eta_h, v_eta, tau_eta), pooled_mean(ze_h, v_ze, tau_ze)
     elif len(keys) == 1:
         g_eta, g_ze, tau_eta, tau_ze = own[keys[0]].eta, own[keys[0]].zeta, WEAK_TAU2_ETA, WEAK_TAU2_ZETA
@@ -362,27 +397,60 @@ def fit_hierarchy(data: Mapping[str, LeadTimeObservations | ArrayLike], *,
         cat_eta, cat_ze, has_cat = category_prior(parent_of.get(k))
         p_eta, pv_eta = cat_eta, tau_eta
         has_stated = k in stated and stated[k] > 0
-        if has_stated:                                   # combine the category prior and the quote by precision
+        if has_stated:  # combine the category prior and the quote by precision
             eta_s = float(np.log(max(stated[k] * bias - sh[k], MIN_EXCESS_DAYS)))
             prec = 1.0 / pv_eta + 1.0 / tau_s
             p_eta, pv_eta = (p_eta / pv_eta + eta_s / tau_s) / prec, 1.0 / prec
         base_source = "stated_prior" if has_stated else ("category_prior" if has_cat else "global_prior")
 
-        if k in own:                                     # enough data for both parameters
+        if k in own:  # enough data for both parameters
             f = own[k]
-            eta, v_e, b = shrink(f.eta, max(f.se_eta ** 2, 1e-12), p_eta, pv_eta)
-            zeta, v_z, _ = shrink(f.zeta, max(f.se_zeta ** 2, 1e-12), cat_ze, tau_ze)
-            out[k] = LeadTimeFit(f.family, f.shift, float(eta), float(zeta), f.n_obs, f.n_censored, dropped, "shrunk",
-                                 float(b), float(np.sqrt(v_e)), float(np.sqrt(v_z)))
+            eta, v_e, b = shrink(f.eta, max(f.se_eta**2, 1e-12), p_eta, pv_eta)
+            zeta, v_z, _ = shrink(f.zeta, max(f.se_zeta**2, 1e-12), cat_ze, tau_ze)
+            out[k] = LeadTimeFit(
+                f.family,
+                f.shift,
+                float(eta),
+                float(zeta),
+                f.n_obs,
+                f.n_censored,
+                dropped,
+                "shrunk",
+                float(b),
+                float(np.sqrt(v_e)),
+                float(np.sqrt(v_z)),
+            )
             continue
         unc = o.days[~o.censored]
-        if len(unc) >= 1:                                # sparse: update eta only, with the CV taken from the prior
+        if len(unc) >= 1:  # sparse: update eta only, with the CV taken from the prior
             x = np.maximum(unc - sh[k], MIN_EXCESS_DAYS)
             sig2 = float(np.log1p(np.exp(cat_ze) ** 2))
             eta, v_e, b = shrink(float(np.log(x.mean())), sig2 / len(x), p_eta, pv_eta)
-            out[k] = LeadTimeFit(family, sh[k], float(eta), float(cat_ze), len(unc), o.n_censored, dropped, "shrunk",
-                                 float(b), float(np.sqrt(v_e)), float(np.sqrt(tau_ze)))
-        else:                                            # nothing observed: the prior is the answer
-            out[k] = LeadTimeFit(family, sh[k], float(p_eta), float(cat_ze), 0, o.n_censored, dropped, base_source,
-                                 1.0, float(np.sqrt(pv_eta)), float(np.sqrt(tau_ze)))
+            out[k] = LeadTimeFit(
+                family,
+                sh[k],
+                float(eta),
+                float(cat_ze),
+                len(unc),
+                o.n_censored,
+                dropped,
+                "shrunk",
+                float(b),
+                float(np.sqrt(v_e)),
+                float(np.sqrt(tau_ze)),
+            )
+        else:  # nothing observed: the prior is the answer
+            out[k] = LeadTimeFit(
+                family,
+                sh[k],
+                float(p_eta),
+                float(cat_ze),
+                0,
+                o.n_censored,
+                dropped,
+                base_source,
+                1.0,
+                float(np.sqrt(pv_eta)),
+                float(np.sqrt(tau_ze)),
+            )
     return out

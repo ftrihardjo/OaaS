@@ -18,6 +18,7 @@ Every stream (global shock, each supplier, each SKU) is independent, so CRN is s
 added or removed. Samplers: "mc" (optionally antithetic), "lhs" (Latin hypercube), "sobol" (scrambled, applied within
 each SKU's block of dimensions; n is rounded up to a power of two).
 """
+
 from __future__ import annotations
 
 import zlib
@@ -30,7 +31,7 @@ from .contracts import ScenarioSet
 from .quantile import QuantileFunction
 
 _EPS = 1e-9
-Demand = "QuantileFunction | Sequence[QuantileFunction]"   # stationary QF or a cyclic per-day sequence (e.g. 7 weekdays)
+Demand = "QuantileFunction | Sequence[QuantileFunction]"  # stationary QF or a cyclic per-day sequence (e.g. 7 weekdays)
 
 
 def _stream(seed: int, tag: str) -> np.random.Generator:
@@ -58,11 +59,24 @@ def _normals(sampler: str, n_draw: int, d: int, rng: np.random.Generator, antith
     return np.vstack([z, -z]) if antithetic else z
 
 
-def generate_scenarios(sku_keys: Sequence[str], demand_qfs: Sequence, supplier_of: Sequence[str],
-                       lead_qfs: Mapping[str, QuantileFunction], *, horizon: int, n_scenarios: int,
-                       seed: int = 0, review_days: int = 7, rho_global: float = 0.15, rho_sku: float = 0.25,
-                       rho_lead: float = 0.8, sampler: str = "sobol", antithetic: bool = False,
-                       min_lead_days: int = 1, integer_demand: bool = True) -> ScenarioSet:
+def generate_scenarios(
+    sku_keys: Sequence[str],
+    demand_qfs: Sequence,
+    supplier_of: Sequence[str],
+    lead_qfs: Mapping[str, QuantileFunction],
+    *,
+    horizon: int,
+    n_scenarios: int,
+    seed: int = 0,
+    review_days: int = 7,
+    rho_global: float = 0.15,
+    rho_sku: float = 0.25,
+    rho_lead: float = 0.8,
+    sampler: str = "sobol",
+    antithetic: bool = False,
+    min_lead_days: int = 1,
+    integer_demand: bool = True,
+) -> ScenarioSet:
     """Daily demand paths (R, N, H) and lead times (R, N) with equal weights.
 
     Memory is 4*R*N*H bytes (float32): generate per tenant/batch, then reduce_scenarios() before the MILP."""
@@ -113,10 +127,22 @@ def generate_scenarios(sku_keys: Sequence[str], demand_qfs: Sequence, supplier_o
         lead[:, i] = np.clip(L, min_lead_days, max_lead)
 
     return ScenarioSet(
-        keys=tuple(sku_keys), daily=daily, lead_days=lead, weights=np.full(R, 1.0 / R), seed=seed,
-        meta=dict(sampler=sampler, requested_n=n_scenarios, antithetic=antithetic, review_days=review_days,
-                  rho_global=rho_global, rho_sku=rho_sku, rho_lead=rho_lead,
-                  lead_clipped_frac=clipped / max(1, R * N)))
+        keys=tuple(sku_keys),
+        daily=daily,
+        lead_days=lead,
+        weights=np.full(R, 1.0 / R),
+        seed=seed,
+        meta=dict(
+            sampler=sampler,
+            requested_n=n_scenarios,
+            antithetic=antithetic,
+            review_days=review_days,
+            rho_global=rho_global,
+            rho_sku=rho_sku,
+            rho_lead=rho_lead,
+            lead_clipped_frac=clipped / max(1, R * N),
+        ),
+    )
 
 
 def protection_demand(scn: ScenarioSet, review_days: int) -> np.ndarray:
@@ -129,8 +155,7 @@ def protection_demand(scn: ScenarioSet, review_days: int) -> np.ndarray:
     return np.take_along_axis(cs, idx[:, :, None], axis=2)[:, :, 0]
 
 
-def reduce_scenarios(scn: ScenarioSet, k: int, review_days: int, *, lead_weight: float = 0.5,
-                     chunk: int = 256) -> ScenarioSet:
+def reduce_scenarios(scn: ScenarioSet, k: int, review_days: int, *, lead_weight: float = 0.5, chunk: int = 256) -> ScenarioSet:
     """Fast forward selection (Kantorovich distance): keep k real scenarios and move the probability of each
     dropped scenario to its nearest kept one. Deterministic (no RNG); features are standardized protection-interval
     demand per SKU plus lead time (down-weighted by lead_weight). Use ~20-50 scenarios in the master MILP."""
@@ -156,7 +181,7 @@ def reduce_scenarios(scn: ScenarioSet, k: int, review_days: int, *, lead_weight:
     while len(sel) < k:
         costs = np.empty(R)
         for s in range(0, R, chunk):
-            costs[s:s + chunk] = (w[:, None] * np.minimum(m[:, None], D[:, s:s + chunk])).sum(axis=0)
+            costs[s : s + chunk] = (w[:, None] * np.minimum(m[:, None], D[:, s : s + chunk])).sum(axis=0)
         costs[sel] = np.inf
         u = int(np.argmin(costs))
         sel.append(u)
@@ -164,5 +189,10 @@ def reduce_scenarios(scn: ScenarioSet, k: int, review_days: int, *, lead_weight:
     sel = sorted(sel)
     nearest = np.argmin(D[:, sel], axis=1)
     new_w = np.bincount(nearest, weights=w, minlength=len(sel))
-    return scn.subset(sel, new_w, meta=dict(reduced_from=R, reduction="fast_forward_selection",
-                                            kantorovich_distance=float(w @ m), selected_idx=tuple(sel)))
+    return scn.subset(
+        sel,
+        new_w,
+        meta=dict(
+            reduced_from=R, reduction="fast_forward_selection", kantorovich_distance=float(w @ m), selected_idx=tuple(sel)
+        ),
+    )

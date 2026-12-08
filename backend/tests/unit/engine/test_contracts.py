@@ -1,4 +1,5 @@
 """Property tests for src/engine/contracts.py — the objects that cross module boundaries."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -28,6 +29,7 @@ NO_DEADLINE = settings(deadline=None, max_examples=100)
 
 # ---------------------------------------------------------------- SKU economics, shelf life, lots
 
+
 @NO_DEADLINE
 @given(st.floats(-1e6, 0.0, **finite), st.floats(0.0, 1e6, **finite))
 def test_economics_rejects_non_positive_price(price, cost):
@@ -36,8 +38,7 @@ def test_economics_rejects_non_positive_price(price, cost):
 
 
 @NO_DEADLINE
-@given(st.sampled_from(["unit_cost", "holding_cost", "lost_sale_penalty", "disposal_cost"]),
-       st.floats(0.01, 1e6, **finite))
+@given(st.sampled_from(["unit_cost", "holding_cost", "lost_sale_penalty", "disposal_cost"]), st.floats(0.01, 1e6, **finite))
 def test_economics_rejects_negative_cost_fields(field, magnitude):
     with pytest.raises(ValueError, match="must be non-negative"):
         SkuEconomics(**{"price": 10.0, "unit_cost": 5.0, field: -magnitude})
@@ -57,8 +58,7 @@ def test_sellable_window_is_life_minus_promise_and_may_be_negative(life, lmin):
 
 
 @NO_DEADLINE
-@given(st.sampled_from(["units", "available_from", "sellable_days"]),
-       st.floats(0.01, 1e6, **finite))
+@given(st.sampled_from(["units", "available_from", "sellable_days"]), st.floats(0.01, 1e6, **finite))
 def test_lot_rejects_negative_fields(field, magnitude):
     kw = dict(units=1.0, available_from=0, sellable_days=1)
     kw[field] = -magnitude
@@ -77,22 +77,26 @@ def test_require_lead_time_raises_when_missing_and_returns_the_qf_when_present()
         SupplierTerms("S0").require_lead_time()
     qf = make_qf([0.2, 0.8], [2.0, 6.0])
     assert SupplierTerms("S0", lead_time=qf).require_lead_time() is qf
-    assert SupplierTerms("S0").tiers == (PriceTier(0.0, 0.0),)      # tier 0 = list price
+    assert SupplierTerms("S0").tiers == (PriceTier(0.0, 0.0),)  # tier 0 = list price
 
 
 # ---------------------------------------------------------------- cash ledger (§12.3)
 
+
 @NO_DEADLINE
-@given(st.floats(-1e6, 1e6, **finite), st.floats(0.0, 1e6, **finite),
-       st.lists(st.floats(-1e4, 1e4, **finite), min_size=1, max_size=8),
-       st.lists(st.floats(-1e4, 1e4, **finite), min_size=1, max_size=8))
+@given(
+    st.floats(-1e6, 1e6, **finite),
+    st.floats(0.0, 1e6, **finite),
+    st.lists(st.floats(-1e4, 1e4, **finite), min_size=1, max_size=8),
+    st.lists(st.floats(-1e4, 1e4, **finite), min_size=1, max_size=8),
+)
 def test_capacity_is_the_cumulative_ledger(opening, minbal, inflow, payable):
     n = min(len(inflow), len(payable))
-    I, P = np.array(inflow[:n]), np.array(payable[:n])
-    cc = CashInputs(opening, minbal, I, P).capacity
-    brute = [opening - minbal + I[:t + 1].sum() - P[:t + 1].sum() for t in range(n)]
+    inf_a, pay_a = np.array(inflow[:n]), np.array(payable[:n])
+    cc = CashInputs(opening, minbal, inf_a, pay_a).capacity
+    brute = [opening - minbal + inf_a[: t + 1].sum() - pay_a[: t + 1].sum() for t in range(n)]
     np.testing.assert_allclose(cc, brute, atol=1e-9)
-    np.testing.assert_allclose(np.diff(cc), (I - P)[1:], atol=1e-9)   # increments = weekly net flow
+    np.testing.assert_allclose(np.diff(cc), (inf_a - pay_a)[1:], atol=1e-9)  # increments = weekly net flow
 
 
 def test_capacity_rejects_mismatched_lengths():
@@ -108,18 +112,22 @@ def test_negative_capacity_is_reported_not_clipped():
 
 # ---------------------------------------------------------------- scenarios
 
+
 def _scn(R=4, N=2, H=6, seed=0):
-    return ScenarioSet(tuple(f"k{i}" for i in range(N)),
-                       np.zeros((R, N, H), np.float32),
-                       np.zeros((R, N), np.int32),
-                       np.full(R, 1.0 / R), seed=seed)
+    return ScenarioSet(
+        tuple(f"k{i}" for i in range(N)),
+        np.zeros((R, N, H), np.float32),
+        np.zeros((R, N), np.int32),
+        np.full(R, 1.0 / R),
+        seed=seed,
+    )
 
 
 def test_scenario_set_shape_and_weight_guards():
     R, N, H = 4, 2, 6
     daily, lead = np.zeros((R, N, H), np.float32), np.zeros((R, N), np.int32)
     keys, ok = ("a", "b"), np.full(R, 0.25)
-    for bad_w in (np.full(R - 1, 1 / (R - 1)), np.array([.5, .5, .5, -.5]), np.full(R, 0.1)):
+    for bad_w in (np.full(R - 1, 1 / (R - 1)), np.array([0.5, 0.5, 0.5, -0.5]), np.full(R, 0.1)):
         with pytest.raises(ValueError):
             ScenarioSet(keys, daily, lead, bad_w)
     with pytest.raises(ValueError):
@@ -127,9 +135,9 @@ def test_scenario_set_shape_and_weight_guards():
     with pytest.raises(ValueError):
         ScenarioSet(("a",), daily, lead, ok)
     with pytest.raises(ValueError):
-        ScenarioSet(keys, daily[0], lead, ok)      # 2-D daily fails the shape unpack
+        ScenarioSet(keys, daily[0], lead, ok)  # 2-D daily fails the shape unpack
     with pytest.raises(ValueError):
-        _scn().index("nope")                       # tuple.index -> ValueError, not KeyError
+        _scn().index("nope")  # tuple.index -> ValueError, not KeyError
 
 
 @NO_DEADLINE
@@ -138,7 +146,8 @@ def test_subset_keeps_real_rows_renormalises_and_merges_meta(R, N, H, seed):
     rng = np.random.default_rng(seed)
     daily = rng.integers(0, 9, (R, N, H)).astype(np.float32)
     lead = rng.integers(0, H, (R, N)).astype(np.int32)
-    w = rng.random(R); w /= w.sum()
+    w = rng.random(R)
+    w /= w.sum()
     scn = ScenarioSet(tuple(f"k{i}" for i in range(N)), daily, lead, w, seed, {"a": 1})
     idx = sorted(rng.choice(R, size=int(rng.integers(1, R + 1)), replace=False).tolist())
     sub = scn.subset(idx, meta={"b": 2})
@@ -153,14 +162,15 @@ def test_subset_keeps_real_rows_renormalises_and_merges_meta(R, N, H, seed):
 def test_fingerprint_covers_data_not_metadata():
     a = _scn()
     assert a.fingerprint() == _scn().fingerprint()
-    assert _scn(seed=9).fingerprint() == a.fingerprint()                     # seed not hashed
-    assert ScenarioSet(a.keys, a.daily, a.lead_days, a.weights,
-                       meta={"x": 1}).fingerprint() == a.fingerprint()       # meta not hashed
-    assert ScenarioSet(a.keys, a.daily + 1, a.lead_days,
-                       a.weights).fingerprint() != a.fingerprint()
+    assert _scn(seed=9).fingerprint() == a.fingerprint()  # seed not hashed
+    assert (
+        ScenarioSet(a.keys, a.daily, a.lead_days, a.weights, meta={"x": 1}).fingerprint() == a.fingerprint()
+    )  # meta not hashed
+    assert ScenarioSet(a.keys, a.daily + 1, a.lead_days, a.weights).fingerprint() != a.fingerprint()
 
 
 # ---------------------------------------------------------------- options
+
 
 @NO_DEADLINE
 @given(st.integers(1, 1000))
@@ -169,23 +179,27 @@ def test_option_rejects_negative_qty(q):
         Option("sku", qty=-q)
 
 
-@pytest.mark.parametrize("kw", [
-    dict(value=float("nan")), dict(value=float("inf")),
-    dict(cash=np.array([0.0, float("nan")])), dict(cash=np.array([float("inf")])),
-    dict(service_level=-0.01), dict(service_level=1.01),
-    dict(scenario_margin=np.zeros(3), scenario_sold=np.zeros(2)),
-])
+@pytest.mark.parametrize(
+    "kw",
+    [
+        dict(value=float("nan")),
+        dict(value=float("inf")),
+        dict(cash=np.array([0.0, float("nan")])),
+        dict(cash=np.array([float("inf")])),
+        dict(service_level=-0.01),
+        dict(service_level=1.01),
+        dict(scenario_margin=np.zeros(3), scenario_sold=np.zeros(2)),
+    ],
+)
 def test_option_rejects_bad_value_cash_service_and_shapes(kw):
     with pytest.raises(ValueError):
         Option("sku", **kw)
 
 
 @NO_DEADLINE
-@given(st.lists(st.floats(-1e4, 1e4, **finite), min_size=1, max_size=8),
-       st.floats(0.1, 100.0, **finite))
+@given(st.lists(st.floats(-1e4, 1e4, **finite), min_size=1, max_size=8), st.floats(0.1, 100.0, **finite))
 def test_cum_cash_and_sell_through(cash, stock):
-    o = Option("sku", qty=10, cash=np.array(cash),
-               scenario_sold=np.full(len(cash), stock / 2), stock_units=stock)
+    o = Option("sku", qty=10, cash=np.array(cash), scenario_sold=np.full(len(cash), stock / 2), stock_units=stock)
     np.testing.assert_allclose(o.cum_cash, np.cumsum(cash))
     assert o.cum_cash[-1] == pytest.approx(sum(cash))
     np.testing.assert_allclose(o.sell_through_r, 0.5)
@@ -205,7 +219,7 @@ def test_null_option_is_free_and_flagged(weeks):
     assert o.value == 0.0 and o.spend == 0.0
     np.testing.assert_array_equal(o.cash, np.zeros(weeks))
     np.testing.assert_array_equal(o.cum_cash, np.zeros(weeks))
-    assert Option("sku", qty=0).is_null                    # zero-qty replenish is also null
+    assert Option("sku", qty=0).is_null  # zero-qty replenish is also null
     assert not Option("sku", qty=1).is_null
 
 
@@ -241,6 +255,7 @@ def test_null_service_is_the_no_order_service_and_ordering_never_lowers_it(ip):
 
 # ---------------------------------------------------------------- plan result (§12.4)
 
+
 def test_gap_is_none_without_both_bounds_and_otherwise_relative():
     assert PlanResult(PlanStatus.OPTIMAL).gap is None
     assert PlanResult(PlanStatus.FEASIBLE, objective=100.0).gap is None
@@ -263,7 +278,7 @@ def test_payment_prices_are_the_suffix_sums_of_the_ledger_duals(lam):
     L = PlanResult(PlanStatus.OPTIMAL, cash_duals=lam).payment_prices
     np.testing.assert_allclose(L, [lam[t:].sum() for t in range(len(lam))], atol=1e-9)
     assert L[0] == pytest.approx(lam.sum()) and L[-1] == pytest.approx(lam[-1])
-    assert np.all(np.diff(L) <= 1e-12) and np.all(L >= 0)         # dearer now, cheaper later
+    assert np.all(np.diff(L) <= 1e-12) and np.all(L >= 0)  # dearer now, cheaper later
     np.testing.assert_allclose(-np.diff(L), lam[:-1], atol=1e-9)  # telescoping
 
 

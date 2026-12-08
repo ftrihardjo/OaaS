@@ -1,4 +1,5 @@
 """Property tests for src/engine/ledger.py (blueprint §12.3)."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -124,8 +125,7 @@ def test_remaining_capacity_subtracts_cumulative_option_payments():
     led = build_ledger(m.cash, baseline_receipts(scn, m.economics, weeks=4), scn.weights, 0.2)
     a = Option("a", qty=1, cash=np.array([100.0, 0.0, 0.0, 0.0]))
     b = Option("b", qty=1, cash=np.array([0.0, 50.0, 0.0, 0.0]))
-    np.testing.assert_allclose(remaining_capacity(led, [a, b]),
-                               led.capacity - np.array([100.0, 150.0, 150.0, 150.0]))
+    np.testing.assert_allclose(remaining_capacity(led, [a, b]), led.capacity - np.array([100.0, 150.0, 150.0, 150.0]))
     assert is_feasible(led, []) == (not led.is_short)
     with pytest.raises(ValueError, match="span the ledger horizon"):
         remaining_capacity(led, [Option("c", cash=np.zeros(2))])
@@ -150,8 +150,7 @@ def test_receipts_must_match_the_payables_horizon():
         build_ledger(m.cash, np.zeros((3, 2)), np.full(3, 1 / 3), 0.2)
 
 
-@pytest.mark.parametrize("x,w", [(np.array([1.0, 2.0]), np.array([0.5])),
-                                 (np.array([]), np.array([]))])
+@pytest.mark.parametrize("x,w", [(np.array([1.0, 2.0]), np.array([0.5])), (np.array([]), np.array([]))])
 def test_weighted_quantile_rejects_mismatched_or_empty_inputs(x, w):
     with pytest.raises(ValueError, match="non-empty"):
         weighted_quantile(x, w, 0.5)
@@ -166,16 +165,18 @@ def test_weighted_quantile_rejects_negative_weights():
 def test_baseline_receipts_rejects_bad_horizon_or_lag(weeks, lag, dpw):
     m, scn = _merchant()
     with pytest.raises(ValueError):
-        baseline_receipts(scn, m.economics, weeks=weeks, collection_lag_weeks=lag,
-                          days_per_week=dpw)
+        baseline_receipts(scn, m.economics, weeks=weeks, collection_lag_weeks=lag, days_per_week=dpw)
 
 
-@pytest.mark.parametrize("cap,rec,pay", [
-    (np.zeros((2, 3)), np.zeros(3), np.zeros(3)),
-    (np.array([1.0, np.nan]), np.zeros(2), np.zeros(2)),
-    (np.zeros(3), np.zeros(2), np.zeros(3)),
-    (np.array([]), np.array([]), np.array([])),
-])
+@pytest.mark.parametrize(
+    "cap,rec,pay",
+    [
+        (np.zeros((2, 3)), np.zeros(3), np.zeros(3)),
+        (np.array([1.0, np.nan]), np.zeros(2), np.zeros(2)),
+        (np.zeros(3), np.zeros(2), np.zeros(3)),
+        (np.array([]), np.array([]), np.array([])),
+    ],
+)
 def test_cash_ledger_rejects_malformed_arrays(cap, rec, pay):
     with pytest.raises(ValueError):
         CashLedger(cap, rec, pay, 0.0, 0.0, 0.2)
@@ -184,7 +185,7 @@ def test_cash_ledger_rejects_malformed_arrays(cap, rec, pay):
 def test_build_ledger_defaults_to_uniform_scenario_weights():
     m, scn = _merchant()
     rec = baseline_receipts(scn, m.economics, weeks=4)
-    a = build_ledger(m.cash, rec)                       # weights default to uniform
+    a = build_ledger(m.cash, rec)  # weights default to uniform
     b = build_ledger(m.cash, rec, np.full(scn.n_scenarios, 1.0 / scn.n_scenarios), 0.2)
     np.testing.assert_allclose(a.capacity, b.capacity)
     np.testing.assert_allclose(a.receipts_q, b.receipts_q)

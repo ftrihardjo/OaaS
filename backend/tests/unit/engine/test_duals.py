@@ -2,6 +2,7 @@
 
 Pure-math tests run everywhere; solver-backed ones are marked `solver`.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -23,6 +24,7 @@ WEEKS = 4
 
 # ------------------------------------------------------------------ pure math: Lambda and RC
 
+
 def test_payment_prices_match_the_blueprint_example():
     """§12.4 tested: lambda = (0.04, 0, 1.00) -> Lambda = (1.04, 1.00, 1.00)."""
     np.testing.assert_allclose(payment_prices(np.array([0.04, 0.0, 1.00])), [1.04, 1.00, 1.00])
@@ -36,16 +38,14 @@ def test_payment_prices_are_suffix_sums_and_non_increasing(lam):
     np.testing.assert_allclose(big, [lam[t:].sum() for t in range(lam.size)], atol=1e-9)
     assert big[0] == pytest.approx(lam.sum()) and big[-1] == pytest.approx(lam[-1])
     assert np.all(big >= 0.0) and np.all(np.diff(big) <= 1e-12)
-    np.testing.assert_allclose(-np.diff(big), lam[:-1], atol=1e-9)   # telescoping
+    np.testing.assert_allclose(-np.diff(big), lam[:-1], atol=1e-9)  # telescoping
 
 
 @NO_DEADLINE
-@given(st.lists(st.floats(0.0, 10.0, **finite), min_size=1, max_size=12),
-       st.floats(0.0, 5.0, **finite))
+@given(st.lists(st.floats(0.0, 10.0, **finite), min_size=1, max_size=12), st.floats(0.0, 5.0, **finite))
 def test_payment_prices_are_linear_in_the_duals(lam, c):
     lam = np.array(lam)
-    np.testing.assert_allclose(payment_prices(c * lam), c * payment_prices(lam),
-                               rtol=1e-9, atol=1e-9)
+    np.testing.assert_allclose(payment_prices(c * lam), c * payment_prices(lam), rtol=1e-9, atol=1e-9)
 
 
 @NO_DEADLINE
@@ -69,8 +69,9 @@ def test_premiums_add_over_consecutive_deferrals(lam, data):
     te = data.draw(st.integers(0, lam.size - 3))
     tm = data.draw(st.integers(te + 1, lam.size - 2))
     tl = data.draw(st.integers(tm + 1, lam.size - 1))
-    assert early_payment_premium(lam, te, tm) + early_payment_premium(lam, tm, tl) == \
-        pytest.approx(early_payment_premium(lam, te, tl), abs=1e-9)
+    assert early_payment_premium(lam, te, tm) + early_payment_premium(lam, tm, tl) == pytest.approx(
+        early_payment_premium(lam, te, tl), abs=1e-9
+    )
 
 
 @pytest.mark.parametrize("te,tl", [(0, 0), (2, 1), (-1, 2), (0, 5)])
@@ -86,8 +87,7 @@ def test_free_cash_has_no_price_of_cash():
 
 
 @NO_DEADLINE
-@given(st.floats(0.0, 1000.0, **finite), st.floats(0.0, 5000.0, **finite),
-       st.integers(0, 3), st.floats(0.0, 2.0, **finite))
+@given(st.floats(0.0, 1000.0, **finite), st.floats(0.0, 5000.0, **finite), st.integers(0, 3), st.floats(0.0, 2.0, **finite))
 def test_single_payment_reduced_cost_collapses_to_one_week(cost, value, week, lam):
     """The generator emits one outflow per option, so RC = V - Lambda_term * cost."""
     cash = np.zeros(4)
@@ -110,15 +110,18 @@ def test_the_early_payment_discount_rule_flips_where_the_algebra_says():
 
 # ------------------------------------------------------------------ solver-backed
 
+
 def _instance(seed=0, n_skus=3, cash_scale=1.0):
     m = make_merchant(n_skus, 2, seed=seed, weeks=WEEKS)
     scn = m.make_scenarios(n_scenarios=32)
-    opts = generate_options(scn, m.economics, m.supply, m.suppliers, weeks=WEEKS,
-                            shelf=m.shelf, lots=m.lots, review_days=m.review_days)
+    opts = generate_options(
+        scn, m.economics, m.supply, m.suppliers, weeks=WEEKS, shelf=m.shelf, lots=m.lots, review_days=m.review_days
+    )
     led = build_ledger(m.cash, baseline_receipts(scn, m.economics, weeks=WEEKS), scn.weights, 0.2)
     if cash_scale != 1.0:
-        led = CashLedger(led.capacity * cash_scale, led.receipts_q, led.payables_cum,
-                         led.opening_cash, led.min_balance, led.kappa)
+        led = CashLedger(
+            led.capacity * cash_scale, led.receipts_q, led.payables_cum, led.opening_cash, led.min_balance, led.kappa
+        )
     return m, scn, opts, led
 
 
@@ -167,8 +170,7 @@ def test_abundant_cash_has_zero_price_and_reduced_costs_equal_values():
 def test_scarcer_cash_cannot_lower_its_price():
     """v(b) is concave in the RHS, so lambda(b') . b >= lambda(b) . b for b' <= b."""
     m, scn, opts, led = _instance()
-    tight = CashLedger(led.capacity * 0.8, led.receipts_q, led.payables_cum,
-                       led.opening_cash, led.min_balance, led.kappa)
+    tight = CashLedger(led.capacity * 0.8, led.receipts_q, led.payables_cum, led.opening_cash, led.min_balance, led.kappa)
     if tight.is_short:
         pytest.skip("baseline cash already short; tightening would make the LP infeasible")
     a = ledger_duals(build_master(opts, m.suppliers, led, scn.weights))

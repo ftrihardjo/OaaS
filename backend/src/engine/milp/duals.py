@@ -4,6 +4,7 @@ lambda_t is the shadow price of week t's cash row; Lambda_tau = sum_{t>=tau} lam
 payment deferred to tau actually costs. Read from the LP relaxation via PuLP's .pi, not from a
 MIP — a MIP has no duals.
 """
+
 from __future__ import annotations
 
 import highspy
@@ -20,12 +21,11 @@ def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
     h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kContinuous] * n)
     h.run()
     sol = h.getSolution()
-    raw = (np.array([sol.row_dual[r] for r in model.ledger_rows], dtype=float)
-           if sol.dual_valid else None)
-    h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kInteger] * n)   # restore first
-    if raw is None:                                    # pragma: no cover - native guard
+    raw = np.array([sol.row_dual[r] for r in model.ledger_rows], dtype=float) if sol.dual_valid else None
+    h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kInteger] * n)  # restore first
+    if raw is None:  # pragma: no cover - native guard
         raise RuntimeError("HiGHS returned no duals for the relaxed ledger rows")
-    if np.any(~np.isfinite(raw)):                      # pragma: no cover - native guard
+    if np.any(~np.isfinite(raw)):  # pragma: no cover - native guard
         raise RuntimeError("non-finite ledger duals")
     if raw.sum() < 0:
         raw = -raw
@@ -52,7 +52,7 @@ def reduced_costs(model: MasterModel, big_lambda: np.ndarray) -> dict[tuple[str,
     """
     big = np.asarray(big_lambda, dtype=float)
     out: dict[tuple[str, int], float] = {}
-    for (k, j) in model.w:
+    for k, j in model.w:
         o = model.options[k][j]
-        out[k, j] = float(o.value - np.dot(big[:o.cash.size], o.cash))
+        out[k, j] = float(o.value - np.dot(big[: o.cash.size], o.cash))
     return out

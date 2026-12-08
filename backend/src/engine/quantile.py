@@ -7,10 +7,11 @@ A QuantileFunction is a monotone piecewise-linear map u -> Q(u) on [0, 1], built
   * the lower anchor extends the first segment's slope down to u=0 but never below `floor` (default 0),
   * the upper anchor extends the last segment's slope up to u=1, so tails are finite.
 
-cdf() is the generalized inverse of ppf(), computed in closed form (increments below 1e-12 of the largest supplied value count as ties): atoms (flat segments, e.g. P(D=0) for intermittent demand)
-are handled and F is right-continuous.  For integer-valued demand use the continuity-corrected helpers
-sf_ge(k) = P(D >= k) and cdf_le(k) = P(D <= k) so that rounding samples gives the same answer.
+cdf() is the generalized inverse of ppf(), computed in closed form (increments below 1e-12 of the
+largest supplied value count as ties): atoms (flat segments, e.g. P(D=0) for intermittent demand)
+are handled and F is right-continuous.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -48,27 +49,27 @@ class QuantileFunction:
     knots_v: np.ndarray = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        l = np.asarray(self.levels, dtype=float).copy()
+        lv = np.asarray(self.levels, dtype=float).copy()
         v = np.asarray(self.values, dtype=float).copy()
-        if l.ndim != 1 or v.ndim != 1 or l.shape != v.shape:
+        if lv.ndim != 1 or v.ndim != 1 or lv.shape != v.shape:
             raise ValueError("levels and values must be 1-D arrays of equal length")
-        if len(l) < 2:
+        if len(lv) < 2:
             raise ValueError("need at least two quantile levels")
-        if not (np.all(np.isfinite(l)) and np.all(np.isfinite(v))):
+        if not (np.all(np.isfinite(lv)) and np.all(np.isfinite(v))):
             raise ValueError("levels and values must be finite")
-        if not (0.0 < l[0] and l[-1] < 1.0 and np.all(np.diff(l) > 0)):
+        if not (0.0 < lv[0] and lv[-1] < 1.0 and np.all(np.diff(lv) > 0)):
             raise ValueError("levels must be strictly increasing and inside (0, 1)")
         if not np.isfinite(self.floor):
             raise ValueError("floor must be finite")
-        v = np.maximum(np.sort(v), self.floor)               # rearrangement + floor
-        s_lo = (v[1] - v[0]) / (l[1] - l[0])
-        s_hi = (v[-1] - v[-2]) / (l[-1] - l[-2])
-        a0 = max(self.floor, v[0] - s_lo * l[0])              # value at u = 0
-        a1 = v[-1] + s_hi * (1.0 - l[-1])                     # value at u = 1
+        v = np.maximum(np.sort(v), self.floor)  # rearrangement + floor
+        s_lo = (v[1] - v[0]) / (lv[1] - lv[0])
+        s_hi = (v[-1] - v[-2]) / (lv[-1] - lv[-2])
+        a0 = max(self.floor, v[0] - s_lo * lv[0])  # value at u = 0
+        a1 = v[-1] + s_hi * (1.0 - lv[-1])  # value at u = 1
         kv = _snap_ties(np.concatenate([[a0], v, [a1]]), max(1.0, float(np.max(np.abs(v)))))
-        object.__setattr__(self, "levels", l)
+        object.__setattr__(self, "levels", lv)
         object.__setattr__(self, "values", kv[1:-1])
-        object.__setattr__(self, "knots_u", np.concatenate([[0.0], l, [1.0]]))
+        object.__setattr__(self, "knots_u", np.concatenate([[0.0], lv, [1.0]]))
         object.__setattr__(self, "knots_v", kv)
 
     # ------------------------------------------------------------------ core maps
@@ -82,7 +83,7 @@ class QuantileFunction:
         """Right-continuous CDF F(x) = sup{u : Q(u) <= x} (exact inverse of the piecewise-linear Q)."""
         x = np.asarray(x, dtype=float)
         ku, kv = self.knots_u, self.knots_v
-        j = np.searchsorted(kv, x, side="right") - 1          # last knot with kv <= x
+        j = np.searchsorted(kv, x, side="right") - 1  # last knot with kv <= x
         jc = np.clip(j, 0, len(kv) - 2)
         dv = kv[jc + 1] - kv[jc]
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
@@ -107,7 +108,7 @@ class QuantileFunction:
     # ------------------------------------------------------------------ summaries / transforms
     def mean(self) -> float:
         """E[D] = integral of Q over [0, 1] (exact for the piecewise-linear Q)."""
-        kv, ku = self.knots_v, self.knots_u          # piecewise-linear Q: sum of trapezoids
+        kv, ku = self.knots_v, self.knots_u  # piecewise-linear Q: sum of trapezoids
         return float(np.dot(0.5 * (kv[1:] + kv[:-1]), np.diff(ku)))
 
     def scaled(self, factor: float) -> QuantileFunction:
@@ -155,8 +156,9 @@ class QuantileFunction:
         return cls(lv, vals, floor)
 
     @classmethod
-    def from_ppf(cls, ppf: Callable[[np.ndarray], np.ndarray], levels: ArrayLike = DEFAULT_LEVELS,
-                 floor: float = 0.0) -> QuantileFunction:
+    def from_ppf(
+        cls, ppf: Callable[[np.ndarray], np.ndarray], levels: ArrayLike = DEFAULT_LEVELS, floor: float = 0.0
+    ) -> QuantileFunction:
         lv = np.asarray(levels, dtype=float)
         return cls(lv, np.asarray(ppf(lv), dtype=float), floor)
 
@@ -181,6 +183,6 @@ def vincentize(qfs: Sequence[QuantileFunction], weights: Sequence[float] | None 
     qfs = [q for q, wi in zip(qfs, w) if wi > 0]
     w = w[keep]
     grid = np.unique(np.concatenate([q.levels for q in qfs]))
-    vals = np.average([q.ppf(grid) for q in qfs], axis=0, weights=w)     # np.average: no int start value as in sum()
+    vals = np.average([q.ppf(grid) for q in qfs], axis=0, weights=w)  # np.average: no int start value as in sum()
     floor = float(np.dot(w, [q.floor for q in qfs]))
     return QuantileFunction(grid, vals, floor=floor)

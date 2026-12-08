@@ -1,4 +1,5 @@
 """Property tests for src/engine/quantile.py."""
+
 import dataclasses
 
 import numpy as np
@@ -18,7 +19,7 @@ def level_grids(draw, min_n=2, max_n=25):
     """Strictly increasing levels in (0, 1) with a minimum gap, built from positive increments."""
     n = draw(st.integers(min_n, max_n))
     gaps = draw(st.lists(st.floats(0.01, 1.0, **finite), min_size=n + 1, max_size=n + 1))
-    cum = np.cumsum(gaps)[:-1] / np.sum(gaps)                 # in (0, 1), strictly increasing
+    cum = np.cumsum(gaps)[:-1] / np.sum(gaps)  # in (0, 1), strictly increasing
     return cum
 
 
@@ -36,21 +37,24 @@ def quantile_functions(draw, shuffled=False):
 @given(level_grids(), st.data())
 def test_values_are_sorted_floored_and_crossing_is_fixed(lv, data):
     vals = data.draw(st.lists(st.floats(-50.0, 1e4, **finite), min_size=len(lv), max_size=len(lv)))
-    qf = make_qf(lv, vals, floor=0.0)                          # arbitrary order, some negative
+    qf = make_qf(lv, vals, floor=0.0)  # arbitrary order, some negative
     assert np.all(np.diff(qf.values) >= 0) and qf.values.min() >= 0
-    assert np.allclose(qf.values, np.sort(np.maximum(vals, 0.0)))   # rearrangement, not running-max
+    assert np.allclose(qf.values, np.sort(np.maximum(vals, 0.0)))  # rearrangement, not running-max
 
 
-@pytest.mark.parametrize("levels,values", [
-    ([0.5], [1.0]),                         # too short
-    ([0.5, 0.4], [1.0, 2.0]),               # not increasing
-    ([0.5, 0.5], [1.0, 2.0]),               # duplicates
-    ([0.0, 0.5], [1.0, 2.0]),               # level 0
-    ([0.5, 1.0], [1.0, 2.0]),               # level 1
-    ([0.2, 0.6], [1.0, np.nan]),            # non-finite value
-    ([0.2, 0.6], [1.0, np.inf]),
-    ([0.2, 0.6, 0.8], [1.0, 2.0]),          # length mismatch
-])
+@pytest.mark.parametrize(
+    "levels,values",
+    [
+        ([0.5], [1.0]),  # too short
+        ([0.5, 0.4], [1.0, 2.0]),  # not increasing
+        ([0.5, 0.5], [1.0, 2.0]),  # duplicates
+        ([0.0, 0.5], [1.0, 2.0]),  # level 0
+        ([0.5, 1.0], [1.0, 2.0]),  # level 1
+        ([0.2, 0.6], [1.0, np.nan]),  # non-finite value
+        ([0.2, 0.6], [1.0, np.inf]),
+        ([0.2, 0.6, 0.8], [1.0, 2.0]),  # length mismatch
+    ],
+)
 def test_invalid_inputs_are_rejected(levels, values):
     with pytest.raises(ValueError):
         make_qf(levels, values)
@@ -59,7 +63,7 @@ def test_invalid_inputs_are_rejected(levels, values):
 def test_default_levels_match_the_timestral_output_grid():
     expected = np.array([0.01] + [round(0.05 * i, 2) for i in range(1, 20)] + [0.99])
     assert len(DEFAULT_LEVELS) == 21 and np.allclose(DEFAULT_LEVELS, expected)
-    assert not DEFAULT_LEVELS.flags.writeable                   # shared constant must not be mutated
+    assert not DEFAULT_LEVELS.flags.writeable  # shared constant must not be mutated
 
 
 # ------------------------------------------------------------------ ppf / cdf
@@ -70,7 +74,7 @@ def test_ppf_is_monotone_finite_and_above_floor(qf):
     q = qf.ppf(u)
     assert np.all(np.isfinite(q)) and np.all(np.diff(q) >= -1e-9)
     assert q.min() >= qf.floor - 1e-12
-    assert np.allclose(qf.ppf(qf.levels), qf.values)            # interpolates the given quantiles
+    assert np.allclose(qf.ppf(qf.levels), qf.values)  # interpolates the given quantiles
 
 
 @NO_DEADLINE
@@ -90,7 +94,7 @@ def test_cdf_and_ppf_form_a_generalized_inverse_pair(qf, us):
     u = np.array(us)
     scale = 1.0 + float(qf.ppf(1.0))
     assert np.all(qf.cdf(qf.ppf(u)) >= u - 1e-9)
-    x = qf.ppf(np.array(us[::-1]))                              # points inside the support
+    x = qf.ppf(np.array(us[::-1]))  # points inside the support
     assert np.all(qf.ppf(qf.cdf(x)) <= x + 1e-9 * scale)
 
 
@@ -107,7 +111,7 @@ def test_atom_at_zero_is_handled():
     lv = DEFAULT_LEVELS
     vals = np.where(lv <= 0.6, 0.0, (lv - 0.6) * 50)
     qf = make_qf(lv, vals)
-    assert qf.cdf(0.0) >= 0.6 - 1e-12                           # all of the atom, right-continuous
+    assert qf.cdf(0.0) >= 0.6 - 1e-12  # all of the atom, right-continuous
     assert qf.cdf(-1e-9) == 0.0
     assert qf.sf_ge(0) == pytest.approx(1.0) and qf.sf_ge(1) == pytest.approx(1.0 - qf.cdf(0.5))
 
@@ -117,7 +121,7 @@ def test_atom_at_zero_is_handled():
 def test_integer_demand_helpers_are_consistent(qf, k):
     assert qf.sf_ge(k) + qf.cdf_le(k - 1) == pytest.approx(1.0)  # P(D>=k) + P(D<=k-1) = 1
     ks = np.arange(1, 60)
-    assert np.all(np.diff(qf.sf_ge(ks)) <= 1e-12)                # survival never increases
+    assert np.all(np.diff(qf.sf_ge(ks)) <= 1e-12)  # survival never increases
     assert np.all(np.diff(qf.cdf_le(ks)) >= -1e-12)
 
 
@@ -149,7 +153,7 @@ def test_scaled_rejects_non_positive_factor():
 def test_inverse_transform_sampling_reproduces_the_distribution():
     qf = make_qf(DEFAULT_LEVELS, np.linspace(1.0, 100.0, 21))
     s = qf.sample(20_000, np.random.default_rng(0))
-    assert kstest(qf.cdf(s), "uniform").pvalue > 1e-3           # F(Q(U)) ~ Uniform
+    assert kstest(qf.cdf(s), "uniform").pvalue > 1e-3  # F(Q(U)) ~ Uniform
     assert abs(s.mean() - qf.mean()) < 0.02 * qf.mean()
 
 
@@ -161,14 +165,16 @@ def test_from_samples_and_from_ppf():
     for p in (0.1, 0.5, 0.9):
         assert float(qf.ppf(p)) == pytest.approx(float(np.quantile(x, p)), rel=0.02)
     w = QuantileFunction.from_samples(np.array([1.0, 2.0, 3.0, 4.0]), weights=np.array([1.0, 1.0, 1.0, 97.0]))
-    assert float(w.ppf(0.5)) > 3.5                               # weights move the median
+    assert float(w.ppf(0.5)) > 3.5  # weights move the median
     qp = QuantileFunction.from_ppf(lambda u: 10 * u)
     assert np.allclose(qp.ppf(DEFAULT_LEVELS), 10 * DEFAULT_LEVELS)
 
 
 def test_fingerprint_is_stable_and_sensitive():
-    a = make_qf([0.1, 0.5, 0.9], [1.0, 2.0, 3.0]); b = make_qf([0.1, 0.5, 0.9], [1.0, 2.0, 3.0])
-    c = make_qf([0.1, 0.5, 0.9], [1.0, 2.0, 3.0000001]); d = make_qf([0.1, 0.5, 0.9], [1.0, 2.0, 3.0], floor=0.5)
+    a = make_qf([0.1, 0.5, 0.9], [1.0, 2.0, 3.0])
+    b = make_qf([0.1, 0.5, 0.9], [1.0, 2.0, 3.0])
+    c = make_qf([0.1, 0.5, 0.9], [1.0, 2.0, 3.0000001])
+    d = make_qf([0.1, 0.5, 0.9], [1.0, 2.0, 3.0], floor=0.5)
     assert a.fingerprint() == b.fingerprint()
     assert len({a.fingerprint(), c.fingerprint(), d.fingerprint()}) == 3
 
@@ -176,10 +182,11 @@ def test_fingerprint_is_stable_and_sensitive():
 def test_instances_are_immutable_value_objects():
     qf = make_qf([0.1, 0.9], [1.0, 2.0])
     with pytest.raises(dataclasses.FrozenInstanceError):
-        qf.floor = 3.0                                          # frozen dataclass
+        qf.floor = 3.0  # frozen dataclass
 
 
 # ------------------------------------------------------------------ vincentize
+
 
 @NO_DEADLINE
 @given(quantile_functions(), st.integers(1, 5))
@@ -190,15 +197,18 @@ def test_vincentize_of_identical_functions_is_the_function(qf, k):
 
 
 def test_vincentize_weights_are_scale_invariant_and_shifts_add():
-    a = make_qf([0.1, 0.5, 0.9], [1.0, 2.0, 3.0]); b = a.shifted(10.0)
+    a = make_qf([0.1, 0.5, 0.9], [1.0, 2.0, 3.0])
+    b = a.shifted(10.0)
     v1, v2 = vincentize([a, b], [1, 1]), vincentize([a, b], [5, 5])
     u = np.linspace(0, 1, 51)
-    assert np.allclose(v1.ppf(u), v2.ppf(u)) and np.allclose(v1.ppf(u), a.ppf(u) + 5.0)   # mean shift = 5
+    assert np.allclose(v1.ppf(u), v2.ppf(u)) and np.allclose(v1.ppf(u), a.ppf(u) + 5.0)  # mean shift = 5
 
 
 def test_vincentize_handles_different_grids_and_rejects_bad_weights():
-    a = make_qf([0.1, 0.5, 0.9], [1.0, 5.0, 9.0]); b = make_qf([0.2, 0.4, 0.6, 0.8], [2.0, 4.0, 6.0, 8.0])
-    v = vincentize([a, b]); assert len(v.levels) == 7
+    a = make_qf([0.1, 0.5, 0.9], [1.0, 5.0, 9.0])
+    b = make_qf([0.2, 0.4, 0.6, 0.8], [2.0, 4.0, 6.0, 8.0])
+    v = vincentize([a, b])
+    assert len(v.levels) == 7
     for bad in ([1.0], [1.0, -1.0], [0.0, 0.0]):
         with pytest.raises(ValueError):
             vincentize([a, b], bad)
@@ -208,6 +218,7 @@ def test_vincentize_handles_different_grids_and_rejects_bad_weights():
 
 # ---------------------------------------------------------------- _snap_ties (new code path)
 
+
 def test_snap_ties_collapses_sub_tolerance_increments_into_exact_atoms():
     """The bug _snap_ties exists for: a segment whose value difference underflows makes
     ppf and cdf disagree. After snapping, the knot is an exact atom."""
@@ -215,7 +226,7 @@ def test_snap_ties_collapses_sub_tolerance_increments_into_exact_atoms():
     qf = make_qf([0.2, 0.4, 0.6, 0.8], [0.0, tiny, 5.0, 5.0 + tiny])
     assert qf.values[0] == qf.values[1] == 0.0
     assert qf.values[2] == qf.values[3] == 5.0
-    assert qf.cdf(0.0) == pytest.approx(0.4)      # the whole atom, right-continuous
+    assert qf.cdf(0.0) == pytest.approx(0.4)  # the whole atom, right-continuous
     assert qf.cdf(-1e-12) == 0.0
     assert qf.cdf(5.0) == pytest.approx(1.0)
     assert float(qf.ppf(0.3)) == 0.0 and float(qf.ppf(0.9)) == 5.0
@@ -243,8 +254,9 @@ def test_fingerprint_round_trips_through_the_constructor(qf):
 
 # ---------------------------------------------------------------- exact discrete oracle
 
+
 @NO_DEADLINE
-@given(st.lists(st.integers(1, 6), min_size=2, max_size=8))   # counts for integers 0..m-1
+@given(st.lists(st.integers(1, 6), min_size=2, max_size=8))  # counts for integers 0..m-1
 def test_integer_helpers_match_an_exact_discrete_distribution(counts):
     """Knots at (u=F(k), x=k+0.5) make F(k+0.5)=F(k) exact, so round(Q(U)) has exactly this pmf.
     The extra tail-midpoint knot forces the extrapolated upper anchor onto m-0.5; without it the
@@ -270,17 +282,17 @@ def test_atom_is_right_continuous_and_the_inverse_inequalities():
     assert qf.cdf(10.0) == pytest.approx(1.0)
     assert qf.cdf(5.0) == pytest.approx(0.5)
     assert float(qf.ppf(0.3)) == 0.0
-    assert qf.cdf(float(qf.ppf(0.3))) > 0.3            # strict inside the atom
-    assert float(qf.ppf(qf.cdf(20.0))) < 20.0          # strict above the top anchor
+    assert qf.cdf(float(qf.ppf(0.3))) > 0.3  # strict inside the atom
+    assert float(qf.ppf(qf.cdf(20.0))) < 20.0  # strict above the top anchor
     assert qf.mean() == pytest.approx(5.0)
 
 
 def test_constant_and_two_knot_quantile_functions_are_hand_checkable():
-    c = make_qf([0.2, 0.5, 0.8], [7.0, 7.0, 7.0])           # point mass at 7
+    c = make_qf([0.2, 0.5, 0.8], [7.0, 7.0, 7.0])  # point mass at 7
     assert c.mean() == pytest.approx(7.0)
     assert c.cdf(6.999) == 0.0 and c.cdf(7.0) == 1.0
     assert np.all(c.ppf(np.linspace(0, 1, 11)) == 7.0)
-    lin = make_qf([0.25, 0.75], [2.0, 6.0])                 # anchors 0 and 8 -> Uniform(0, 8)
+    lin = make_qf([0.25, 0.75], [2.0, 6.0])  # anchors 0 and 8 -> Uniform(0, 8)
     assert np.allclose(lin.knots_v, [0.0, 2.0, 6.0, 8.0])
     assert lin.mean() == pytest.approx(4.0)
     assert np.allclose(lin.cdf(np.linspace(0, 8, 17)), np.linspace(0, 1, 17))
@@ -288,11 +300,12 @@ def test_constant_and_two_knot_quantile_functions_are_hand_checkable():
 
 # ---------------------------------------------------------------- transform laws
 
+
 @NO_DEADLINE
 @given(st.integers(-6, 6), st.integers(-50, 50))
 def test_scale_and_shift_act_on_the_cdf_argument(factor_exp, delta):
     qf = make_qf(np.linspace(0.1, 0.9, 4), np.array([1.0, 2.0, 3.0, 4.0]))
-    f, d = 2.0 ** factor_exp, float(delta)
+    f, d = 2.0**factor_exp, float(delta)
     x = np.linspace(-100.0, 4000.0, 401)
     np.testing.assert_allclose(qf.scaled(f).cdf(x), qf.cdf(x / f), atol=1e-12)
     np.testing.assert_allclose(qf.shifted(d).cdf(x), qf.cdf(x - d), atol=1e-12)
@@ -313,6 +326,7 @@ def test_shift_cannot_be_undone_by_scaling_but_composes_predictably(qf, f):
 
 # ---------------------------------------------------------------- vincentization
 
+
 @NO_DEADLINE
 @given(st.lists(quantile_functions(), min_size=2, max_size=4), st.data())
 def test_vincentize_is_permutation_invariant_and_ignores_zero_weight_members(qfs, data):
@@ -321,14 +335,13 @@ def test_vincentize_is_permutation_invariant_and_ignores_zero_weight_members(qfs
     perm = np.array(data.draw(st.permutations(list(range(n)))))
     u = np.linspace(0, 1, 121)
     base = vincentize(qfs, w)
-    np.testing.assert_allclose(vincentize([qfs[i] for i in perm], w[perm]).ppf(u),
-                               base.ppf(u), atol=1e-9)
+    np.testing.assert_allclose(vincentize([qfs[i] for i in perm], w[perm]).ppf(u), base.ppf(u), atol=1e-9)
     extra = make_qf([0.05, 0.5, 0.95], [1e5, 2e5, 3e5])
-    np.testing.assert_allclose(vincentize(qfs + [extra], np.append(w, 0.0)).ppf(u),
-                               base.ppf(u), atol=1e-9)
+    np.testing.assert_allclose(vincentize(qfs + [extra], np.append(w, 0.0)).ppf(u), base.ppf(u), atol=1e-9)
 
 
 # ---------------------------------------------------------------- weighted samples, guards
+
 
 @NO_DEADLINE
 @given(st.lists(st.integers(0, 50), min_size=3, max_size=12), st.integers(2, 4))
@@ -367,13 +380,12 @@ def test_invalid_floor_and_sample_weights_are_rejected():
 
 
 @NO_DEADLINE
-@given(st.lists(st.lists(st.integers(0, 2), min_size=5, max_size=5), min_size=1, max_size=4),
-       st.integers(10, 100))
+@given(st.lists(st.lists(st.integers(0, 2), min_size=5, max_size=5), min_size=1, max_size=4), st.integers(10, 100))
 def test_vincentize_preserves_the_mean_when_no_floor_clipping(increments, base):
     k = len(increments)
     assume(k in (1, 2, 4))
     lv = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
-    qfs = [make_qf(lv, base + np.cumsum(inc)) for inc in increments]   # a0 >= base-1 > 0
+    qfs = [make_qf(lv, base + np.cumsum(inc)) for inc in increments]  # a0 >= base-1 > 0
     v = vincentize(qfs)
     assert v.mean() == pytest.approx(sum(q.mean() for q in qfs) / k, rel=1e-9, abs=1e-6)
 
@@ -382,7 +394,7 @@ def test_vincentize_mean_is_not_linear_when_the_floor_clips():
     """Documents the boundary: recomputing the anchor from averaged values gives 0.44375,
     not the 0.45 you'd get by averaging means. Do not 'fix' this without changing the contract."""
     lv = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
-    qfs = [make_qf(lv, v) for v in ([0,0,0,0,0], [0,0,0,0,0], [0,1,1,1,1], [1,1,1,1,1])]
+    qfs = [make_qf(lv, v) for v in ([0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 1, 1, 1, 1], [1, 1, 1, 1, 1])]
     assert vincentize(qfs).mean() == pytest.approx(0.44375, abs=1e-12)
     assert sum(q.mean() for q in qfs) / 4 == pytest.approx(0.45)
 
@@ -400,8 +412,7 @@ def test_vincentize_averages_ppf_exactly_on_the_knot_span(qfs, data):
     [min(levels), max(levels)] of the POSITIVE-weight members. Outside it the anchors are
     re-derived from the averaged first/last segment slopes, which is not the average of the
     inputs' anchors (see the tail pin below)."""
-    w = np.array(data.draw(st.lists(st.floats(0.0, 1.0, **finite),
-                                    min_size=len(qfs), max_size=len(qfs))))
+    w = np.array(data.draw(st.lists(st.floats(0.0, 1.0, **finite), min_size=len(qfs), max_size=len(qfs))))
     assume(w.sum() > 0)
     w = w / w.sum()
     v = vincentize(qfs, w)
@@ -423,7 +434,6 @@ def test_vincentize_re_extrapolates_tails_instead_of_averaging_anchors():
     ramp = make_qf([0.25, 0.5, 0.75], [0.0, 1.0, 1.0])
     v = vincentize([flat_one, ramp], [0.5, 0.5])
     assert float(flat_one.ppf(0.0)) == 1.0 and float(ramp.ppf(0.0)) == 0.0
-    assert float(v.ppf(0.0)) == 0.0                     # re-extrapolated, not 0.5
+    assert float(v.ppf(0.0)) == 0.0  # re-extrapolated, not 0.5
     u = np.linspace(0.25, 0.75, 21)
-    np.testing.assert_allclose(v.ppf(u), 0.5 * flat_one.ppf(u) + 0.5 * ramp.ppf(u),
-                               rtol=1e-9, atol=1e-12)
+    np.testing.assert_allclose(v.ppf(u), 0.5 * flat_one.ppf(u) + 0.5 * ramp.ppf(u), rtol=1e-9, atol=1e-12)

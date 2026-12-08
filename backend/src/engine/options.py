@@ -17,6 +17,7 @@ Two conventions that matter downstream:
   which holds exactly because sum_{k<=q} 1{D_r >= ip+k} = min(q, max(0, D_r - ip)) for
   non-perishables, and = min(q, N_r) for perishables by the FEFO lemma.
 """
+
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -37,7 +38,7 @@ TierBasis = Literal["spend", "units"]
 @dataclass(frozen=True, eq=False)
 class SkuOptions:
     sku: str
-    options: tuple[Option, ...]          # null first, then every (q, tier) candidate
+    options: tuple[Option, ...]  # null first, then every (q, tier) candidate
     cap: int
     diagnostics: tuple[str, ...] = ()
 
@@ -65,11 +66,23 @@ def _window_demand(scn: ScenarioSet, i: int, shelf: ShelfLifeSpec) -> np.ndarray
     return (np.take_along_axis(cs, hi[:, None], 1) - np.take_along_axis(cs, lo[:, None], 1))[:, 0]
 
 
-def sku_options(scn: ScenarioSet, key: str, econ: SkuEconomics, sup: SkuSupply,
-                terms: SupplierTerms, *, weeks: int, shelf: ShelfLifeSpec | None = None,
-                lots: Sequence[Lot] = (), review_days: int = 7, max_points: int = 12,
-                tier_basis: TierBasis = "spend", cash_cap: float | None = None,
-                storage_cap: float | None = None, unit_volume: float = 1.0) -> SkuOptions:
+def sku_options(
+    scn: ScenarioSet,
+    key: str,
+    econ: SkuEconomics,
+    sup: SkuSupply,
+    terms: SupplierTerms,
+    *,
+    weeks: int,
+    shelf: ShelfLifeSpec | None = None,
+    lots: Sequence[Lot] = (),
+    review_days: int = 7,
+    max_points: int = 12,
+    tier_basis: TierBasis = "spend",
+    cash_cap: float | None = None,
+    storage_cap: float | None = None,
+    unit_volume: float = 1.0,
+) -> SkuOptions:
     if weeks < 1:
         raise ValueError("weeks must be >= 1")
     if tier_basis not in ("spend", "units"):
@@ -86,48 +99,53 @@ def sku_options(scn: ScenarioSet, key: str, econ: SkuEconomics, sup: SkuSupply,
     diag: list[str] = []
 
     # The null option carries the baseline service P(D <= ip), never 1.0 (§12.3 constraint 3).
-    null = replace(Option.null(key, weeks, service_level=float(np.dot(w, dem <= ip))),
-                   scenario_margin=np.zeros(scn.n_scenarios),
-                   scenario_sold=np.zeros(scn.n_scenarios))
+    null = replace(
+        Option.null(key, weeks, service_level=float(np.dot(w, dem <= ip))),
+        scenario_margin=np.zeros(scn.n_scenarios),
+        scenario_sold=np.zeros(scn.n_scenarios),
+    )
     if shelf is not None and shelf.sellable_window <= 0:
         return SkuOptions(key, (null,), 0, ("void shelf life: W <= 0",))
 
     # Cap: the QF is used only for pruning, so its 21-level smoothing is harmless here.
     qf = QuantileFunction.from_samples(dem, weights=w)
-    cap = candidate_cap(econ, qf, moq=sup.moq, case_pack=sup.case_pack,
-                        cash_cap=cash_cap, storage_cap=storage_cap)
+    cap = candidate_cap(econ, qf, moq=sup.moq, case_pack=sup.case_pack, cash_cap=cash_cap, storage_cap=storage_cap)
     if cap <= 0:
         return SkuOptions(key, (null,), 0, ("cap is zero: stock already covers the economic level",))
 
     if shelf is not None:
-        res = fefo_phi(scn.daily[:, i, :], scn.lead_days[:, i], shelf, cap, lots,
-                       weights=w, allow_truncation=True)
-        if not res.valid:   # pragma: no cover - unreachable: W<=0 returns above, truncation allowed
+        res = fefo_phi(scn.daily[:, i, :], scn.lead_days[:, i], shelf, cap, lots, weights=w, allow_truncation=True)
+        if not res.valid:  # pragma: no cover - unreachable: W<=0 returns above, truncation allowed
             return SkuOptions(key, (null,), 0, ("FEFO returned no sellable window",))
         p_sell, n_r = res.phi, res.new_lot_demand
         # Shelf-life cap: expected units an unlimited delivery would sell before expiry.
         cap = min(cap, _round_up(max(float(sup.moq), float(np.dot(w, n_r))), sup.case_pack))
-        vc = value_curve_from_phi(p_sell[:cap], econ,
-                                  unit_cost=econ.unit_cost * (1 - terms.tiers[-1].unit_discount))
+        vc = value_curve_from_phi(p_sell[:cap], econ, unit_cost=econ.unit_cost * (1 - terms.tiers[-1].unit_discount))
         must = [vc.argmax_q()]
-        sold_of = lambda q: np.minimum(float(q), n_r)
+        def sold_of(q):
+            return np.minimum(float(q), n_r)
         sl_dem = _window_demand(scn, i, shelf)
     else:
         k = np.arange(1, cap + 1)
         ind = dem[:, None] >= (ip + k[None, :])
         p_sell = (w[:, None] * ind).sum(axis=0)
         cum_sold = np.cumsum(ind, axis=1)
-        must = [int(np.argmax(np.concatenate([[0.0], np.cumsum(p_sell * sell_gain(econ)
-                                                               + econ.leftover_value
-                                                               - econ.holding_cost
-                                                               - econ.unit_cost)])))]
-        sold_of = lambda q: cum_sold[:, q - 1].astype(float)
+        must = [
+            int(
+                np.argmax(
+                    np.concatenate(
+                        [[0.0], np.cumsum(p_sell * sell_gain(econ) + econ.leftover_value - econ.holding_cost - econ.unit_cost)]
+                    )
+                )
+            )
+        ]
+        def sold_of(q):
+            return cum_sold[:, q - 1].astype(float)
         sl_dem = dem
 
     gain = sell_gain(econ, perishable)
     base = econ.leftover_value - econ.holding_cost - (econ.disposal_cost if perishable else 0.0)
-    qs = [q for q in candidate_quantities(cap, sup.moq, sup.case_pack,
-                                          max_points=max_points, must_include=must) if q > 0]
+    qs = [q for q in candidate_quantities(cap, sup.moq, sup.case_pack, max_points=max_points, must_include=must) if q > 0]
 
     opts: list[Option] = [null]
     for tau, tier in enumerate(terms.tiers):
@@ -138,42 +156,66 @@ def sku_options(scn: ScenarioSet, key: str, econ: SkuEconomics, sup: SkuSupply,
             cost = float(q) * unit_cost
             cash, beyond = _payment_cash(cost, terms.payment_term_weeks, weeks)
             if beyond:
-                diag.append(f"payment term {terms.payment_term_weeks} >= horizon {weeks}: "
-                            f"clamped into week {weeks - 1}")
-            spend = float(q) * econ.unit_cost                    # list value, for MOV
-            opts.append(Option(
-                sku=key, supplier=terms.supplier, tier=tau, qty=int(q),
-                value=expected_sold * gain + q * base - cost,
-                cash=cash, spend=spend,
-                qual=spend if tier_basis == "spend" else float(q),
-                vol=float(q) * unit_volume,
-                service_level=float(np.dot(w, sl_dem <= ip + q)),
-                expected_waste=(float(q) - expected_sold) if perishable else 0.0,
-                scenario_margin=sold * gain + q * base - cost,
-                scenario_sold=sold, stock_units=float(q),
-                meta={"tier_basis": tier_basis, "unit_cost": unit_cost,
-                      "payment_beyond_horizon": beyond},
-            ))
+                diag.append(f"payment term {terms.payment_term_weeks} >= horizon {weeks}: clamped into week {weeks - 1}")
+            spend = float(q) * econ.unit_cost  # list value, for MOV
+            opts.append(
+                Option(
+                    sku=key,
+                    supplier=terms.supplier,
+                    tier=tau,
+                    qty=int(q),
+                    value=expected_sold * gain + q * base - cost,
+                    cash=cash,
+                    spend=spend,
+                    qual=spend if tier_basis == "spend" else float(q),
+                    vol=float(q) * unit_volume,
+                    service_level=float(np.dot(w, sl_dem <= ip + q)),
+                    expected_waste=(float(q) - expected_sold) if perishable else 0.0,
+                    scenario_margin=sold * gain + q * base - cost,
+                    scenario_sold=sold,
+                    stock_units=float(q),
+                    meta={"tier_basis": tier_basis, "unit_cost": unit_cost, "payment_beyond_horizon": beyond},
+                )
+            )
     return SkuOptions(key, tuple(opts), int(cap), tuple(dict.fromkeys(diag)))
 
 
-def generate_options(scn: ScenarioSet, economics: Mapping[str, SkuEconomics],
-                     supply: Mapping[str, SkuSupply], suppliers: Mapping[str, SupplierTerms], *,
-                     weeks: int, shelf: Mapping[str, ShelfLifeSpec] | None = None,
-                     lots: Mapping[str, Sequence[Lot]] | None = None,
-                     review_days: int = 7, max_points: int = 12,
-                     tier_basis: TierBasis = "spend", cash_cap: float | None = None,
-                     storage_cap: float | None = None,
-                     unit_volume: float = 1.0) -> dict[str, SkuOptions]:
+def generate_options(
+    scn: ScenarioSet,
+    economics: Mapping[str, SkuEconomics],
+    supply: Mapping[str, SkuSupply],
+    suppliers: Mapping[str, SupplierTerms],
+    *,
+    weeks: int,
+    shelf: Mapping[str, ShelfLifeSpec] | None = None,
+    lots: Mapping[str, Sequence[Lot]] | None = None,
+    review_days: int = 7,
+    max_points: int = 12,
+    tier_basis: TierBasis = "spend",
+    cash_cap: float | None = None,
+    storage_cap: float | None = None,
+    unit_volume: float = 1.0,
+) -> dict[str, SkuOptions]:
     shelf, lots = dict(shelf or {}), dict(lots or {})
     out: dict[str, SkuOptions] = {}
     for key in scn.keys:
         sup = supply[key]
-        out[key] = sku_options(scn, key, economics[key], sup, suppliers[sup.supplier],
-                               weeks=weeks, shelf=shelf.get(key), lots=lots.get(key, ()),
-                               review_days=review_days, max_points=max_points,
-                               tier_basis=tier_basis, cash_cap=cash_cap,
-                               storage_cap=storage_cap, unit_volume=unit_volume)
+        out[key] = sku_options(
+            scn,
+            key,
+            economics[key],
+            sup,
+            suppliers[sup.supplier],
+            weeks=weeks,
+            shelf=shelf.get(key),
+            lots=lots.get(key, ()),
+            review_days=review_days,
+            max_points=max_points,
+            tier_basis=tier_basis,
+            cash_cap=cash_cap,
+            storage_cap=storage_cap,
+            unit_volume=unit_volume,
+        )
     return out
 
 
@@ -185,4 +227,4 @@ def reduced_cost(option: Option, payment_prices: np.ndarray) -> float:
         raise ValueError("payment_prices must cover every week of the option's cash vector")
     if np.any(lam < 0):
         raise ValueError("payment prices are ledger dual suffix sums and must be non-negative")
-    return float(option.value - np.dot(lam[:option.cash.size], option.cash))
+    return float(option.value - np.dot(lam[: option.cash.size], option.cash))

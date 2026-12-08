@@ -4,6 +4,7 @@
 Synthetic merchants are product surface (demo tenants, plugin sandbox) as well as fixtures,
 so determinism and range guarantees are contractual, not incidental.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -29,6 +30,7 @@ NO_DEADLINE = settings(deadline=None, max_examples=40)
 
 
 # ------------------------------------------------------------------ marginal builders
+
 
 @NO_DEADLINE
 @given(st.floats(0.5, 200.0, **finite), st.floats(0.05, 100.0, **finite), st.floats(0.0, 50.0, **finite))
@@ -56,8 +58,8 @@ def test_nb_is_stochastically_monotone_in_mean_and_dispersion(mean, disp, extra)
     a, b = nb_daily_qf(mean, disp), nb_daily_qf(mean + extra, disp)
     assert np.all(b.values >= a.values - 1e-9)
     c = nb_daily_qf(mean, disp + 0.5)
-    assert float(c.ppf(0.99)) >= float(a.ppf(0.99)) - 1e-9      # heavier tail
-    assert float(c.ppf(0.01)) <= float(a.ppf(0.01)) + 1e-9      # more mass at zero
+    assert float(c.ppf(0.99)) >= float(a.ppf(0.99)) - 1e-9  # heavier tail
+    assert float(c.ppf(0.01)) <= float(a.ppf(0.01)) + 1e-9  # more mass at zero
 
 
 @NO_DEADLINE
@@ -72,10 +74,11 @@ def test_intermittent_is_deterministic_zero_inflated_and_integer(rate, extra, se
 
 def test_intermittent_rate_edges_are_exact():
     assert np.all(intermittent_qf(0.0, 3.0, 1).values == 0.0)
-    assert np.all(intermittent_qf(1.0, 0.0, 1).values == 1.0)     # 1 + Poisson(0)
+    assert np.all(intermittent_qf(1.0, 0.0, 1).values == 1.0)  # 1 + Poisson(0)
 
 
 # ------------------------------------------------------------------ random merchant
+
 
 @NO_DEADLINE
 @given(st.integers(0, 2**31 - 1), st.integers(1, 6), st.integers(1, 3))
@@ -92,7 +95,7 @@ def test_make_merchant_is_deterministic_and_well_formed(seed, n_skus, n_sup):
         assert s.case_pack >= 1 and s.moq >= s.case_pack and s.moq % s.case_pack == 0
         if k in a.shelf:
             assert a.shelf[k].sellable_window > 0
-            assert e.inventory_position == pytest.approx(sum(l.units for l in a.lots[k]))
+            assert e.inventory_position == pytest.approx(sum(lot.units for lot in a.lots[k]))
         else:
             assert e.disposal_cost == 0.0 and e.leftover_value >= 0.7 * e.unit_cost - 0.02
     for s in a.suppliers.values():
@@ -129,7 +132,7 @@ def test_make_scenarios_auto_horizon_covers_the_lead_tail(seed):
     a = m.make_scenarios(n_scenarios=32)
     assert a.fingerprint() == m.make_scenarios(n_scenarios=32).fingerprint()
     assert a.keys == m.skus and a.seed == m.seed and a.horizon > m.review_days + 1
-    assert a.meta["lead_clipped_frac"] < 0.05        # ceil(L_99.5) + max(review, W) + 1 is enough
+    assert a.meta["lead_clipped_frac"] < 0.05  # ceil(L_99.5) + max(review, W) + 1 is enough
     assert m.make_scenarios(32, seed=seed + 1).fingerprint() != a.fingerprint()
     assert m.make_scenarios(32, horizon=a.horizon + 10).horizon == a.horizon + 10
 
@@ -137,13 +140,13 @@ def test_make_scenarios_auto_horizon_covers_the_lead_tail(seed):
 def test_lead_qfs_exposes_every_supplier_and_demands_a_lead_time():
     m = three_sku_two_supplier()
     assert set(m.lead_qfs) == {"S1", "S2"} and m.supplier_of == ["S1", "S2", "S1"]
-    broken = SyntheticMerchant(0, ("A",), m.economics, m.supply,
-                               {"S1": SupplierTerms("S1")}, m.demand_qfs)
+    broken = SyntheticMerchant(0, ("A",), m.economics, m.supply, {"S1": SupplierTerms("S1")}, m.demand_qfs)
     with pytest.raises(ValueError, match="no lead-time quantile function"):
         _ = broken.lead_qfs
 
 
 # ------------------------------------------------------------------ hand-checkable fixture
+
 
 def test_three_sku_two_supplier_is_the_hand_checkable_fixture():
     m = three_sku_two_supplier()
@@ -157,14 +160,14 @@ def test_three_sku_two_supplier_is_the_hand_checkable_fixture():
     assert m.suppliers["S1"].mov == 700.0 and m.suppliers["S2"].mov == 0.0
     assert m.suppliers["S1"].tiers == (PriceTier(0.0, 0.0), PriceTier(2000.0, 0.05))
     np.testing.assert_allclose(m.cash.capacity, [900.0, 1000.0, 1100.0, 1200.0])
-    assert float(m.demand_qfs["A"].ppf(0.5)) == pytest.approx(3.0, rel=1e-9)   # exp(log 3)
+    assert float(m.demand_qfs["A"].ppf(0.5)) == pytest.approx(3.0, rel=1e-9)  # exp(log 3)
     assert float(m.demand_qfs["C"].ppf(0.5)) == pytest.approx(8.0, rel=1e-9)
-    other = three_sku_two_supplier()                                          # no RNG anywhere
-    assert [m.demand_qfs[k].fingerprint() for k in m.skus] == \
-           [other.demand_qfs[k].fingerprint() for k in other.skus]
+    other = three_sku_two_supplier()  # no RNG anywhere
+    assert [m.demand_qfs[k].fingerprint() for k in m.skus] == [other.demand_qfs[k].fingerprint() for k in other.skus]
 
 
 # ------------------------------------------------------------------ history
+
 
 @NO_DEADLINE
 @given(st.integers(0, 2**31 - 1), st.integers(7, 200))
@@ -175,23 +178,24 @@ def test_simulate_history_is_deterministic_integral_and_non_negative(seed, days)
     for k in m.skus:
         np.testing.assert_array_equal(a[k], b[k])
         assert a[k].shape == (days,) and a[k].dtype.kind in "iu" and np.all(a[k] >= 0)
-    np.testing.assert_array_equal(simulate_history(m, days, seed=123)[m.skus[0]],
-                                  simulate_history(m, days, seed=123)[m.skus[0]])
+    np.testing.assert_array_equal(
+        simulate_history(m, days, seed=123)[m.skus[0]], simulate_history(m, days, seed=123)[m.skus[0]]
+    )
     # seed-sensitivity moved out: an all-zero intermittent week is seed-insensitive by nature
 
 
 def test_simulate_history_is_seed_sensitive_on_a_non_degenerate_series():
-    m = three_sku_two_supplier()          # lognormal means 3/1/8 -> never all-zero
+    m = three_sku_two_supplier()  # lognormal means 3/1/8 -> never all-zero
     a, b = simulate_history(m, 60, seed=7), simulate_history(m, 60, seed=8)
     assert np.any(a["C"] > 0)
     assert not np.array_equal(a["C"], b["C"])
-    
+
 
 def test_history_carries_the_weekday_pattern():
     m = three_sku_two_supplier()
     h = simulate_history(m, 7 * 400, seed=5)["C"]
     by_dow = np.array([h[d::7].mean() for d in range(7)])
-    assert by_dow[5] > by_dow[1]                       # 1.3 vs 0.95 before normalisation
+    assert by_dow[5] > by_dow[1]  # 1.3 vs 0.95 before normalisation
     assert by_dow.mean() == pytest.approx(m.demand_qfs["C"].mean(), rel=0.10)
 
 
@@ -199,10 +203,10 @@ def test_shift_floors_at_the_shift_so_translation_is_exact():
     """Flooring at `shift` (not 0) is what makes Q_shift(u) == shift + Q_0(u) hold even when
     the extrapolated lower anchor dips below the shift — which happens for cv above ~16.2."""
     qf, shifted = lognormal_qf(1.0, 17.0), lognormal_qf(1.0, 17.0, 1.0)
-    raw_a0 = 1.25 * float(qf.ppf(0.01)) - 0.25 * float(qf.ppf(0.05))   # l0/(l1-l0) = 0.25
+    raw_a0 = 1.25 * float(qf.ppf(0.01)) - 0.25 * float(qf.ppf(0.05))  # l0/(l1-l0) = 0.25
     assert raw_a0 < 0
     assert float(qf.ppf(0.0)) == 0.0
-    assert float(shifted.ppf(0.0)) == 1.0            # not 1 + raw_a0
+    assert float(shifted.ppf(0.0)) == 1.0  # not 1 + raw_a0
     assert shifted.floor == 1.0
 
 
@@ -219,9 +223,14 @@ def test_history_is_crn_stable_across_sku_sets():
     the same CRN contract scenarios.py keeps by keying streams on (seed, crc32(sku))."""
     m = three_sku_two_supplier()
     full = simulate_history(m, 30, seed=7)
-    sub = SyntheticMerchant(m.seed, ("B", "C"), {k: m.economics[k] for k in ("B", "C")},
-                            {k: m.supply[k] for k in ("B", "C")}, m.suppliers,
-                            {k: m.demand_qfs[k] for k in ("B", "C")})
+    sub = SyntheticMerchant(
+        m.seed,
+        ("B", "C"),
+        {k: m.economics[k] for k in ("B", "C")},
+        {k: m.supply[k] for k in ("B", "C")},
+        m.suppliers,
+        {k: m.demand_qfs[k] for k in ("B", "C")},
+    )
     got = simulate_history(sub, 30, seed=7)
     for k in ("B", "C"):
         np.testing.assert_array_equal(got[k], full[k])

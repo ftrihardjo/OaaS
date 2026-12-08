@@ -13,6 +13,7 @@ S* = F^-1(CR), with CR = 1 - (c_eff - g + h)/(p + u - g + h)   (perishable: add 
 For integer demand the continuity correction makes S* = ceil(Q(CR) + 0.5) - 1, which is what
 order_up_to_level() returns and what test_curves should compare against argmax V.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -25,12 +26,18 @@ from .quantile import QuantileFunction
 
 def sell_gain(econ: SkuEconomics, perishable: bool = False) -> float:
     """G = p + u - g + h (+ e): benefit of a unit that sells instead of being left over."""
-    return (econ.price + econ.lost_sale_penalty - econ.leftover_value + econ.holding_cost
-            + (econ.disposal_cost if perishable else 0.0))
+    return (
+        econ.price
+        + econ.lost_sale_penalty
+        - econ.leftover_value
+        + econ.holding_cost
+        + (econ.disposal_cost if perishable else 0.0)
+    )
 
 
-def leftover_cost(econ: SkuEconomics, cash_price: float = 0.0, perishable: bool = False,
-                  unit_cost: float | None = None) -> float:
+def leftover_cost(
+    econ: SkuEconomics, cash_price: float = 0.0, perishable: bool = False, unit_cost: float | None = None
+) -> float:
     """C = c_eff - g + h (+ e): net cost of a unit that is bought but not sold."""
     c = (econ.unit_cost if unit_cost is None else unit_cost) * (1.0 + cash_price)
     return c - econ.leftover_value + econ.holding_cost + (econ.disposal_cost if perishable else 0.0)
@@ -44,22 +51,29 @@ def _positive_sell_gain(econ: SkuEconomics, perishable: bool = False) -> float:
     epsilon is not scale-free; 1e-12 * scale is ~4600x the residue and still negligible.
     """
     G = sell_gain(econ, perishable)
-    scale = max(abs(econ.price), abs(econ.lost_sale_penalty), abs(econ.leftover_value),     # price > 0, so scale > 0
-                abs(econ.holding_cost), abs(econ.disposal_cost))
+    scale = max(
+        abs(econ.price),
+        abs(econ.lost_sale_penalty),
+        abs(econ.leftover_value),  # price > 0, so scale > 0
+        abs(econ.holding_cost),
+        abs(econ.disposal_cost),
+    )
     if not G > 1e-12 * scale:
         raise ValueError("non-positive sell gain: price + penalty must exceed leftover value net of holding")
     return G
 
 
-def critical_ratio(econ: SkuEconomics, cash_price: float = 0.0, perishable: bool = False,
-                   unit_cost: float | None = None) -> float:
+def critical_ratio(
+    econ: SkuEconomics, cash_price: float = 0.0, perishable: bool = False, unit_cost: float | None = None
+) -> float:
     """CR = 1 - C/G, clipped to [0, 1]. cash_price is the Lagrange price of cash (Lambda)."""
     G = _positive_sell_gain(econ, perishable)
     return float(np.clip(1.0 - leftover_cost(econ, cash_price, perishable, unit_cost) / G, 0.0, 1.0))
 
 
-def order_up_to_level(qf: QuantileFunction, econ: SkuEconomics, cash_price: float = 0.0,
-                      perishable: bool = False, unit_cost: float | None = None) -> int:
+def order_up_to_level(
+    qf: QuantileFunction, econ: SkuEconomics, cash_price: float = 0.0, perishable: bool = False, unit_cost: float | None = None
+) -> int:
     """S* = F^-1(CR) in integer units (continuity-corrected, strict: units with m(k) = 0 are not ordered)."""
     cr = critical_ratio(econ, cash_price, perishable, unit_cost)
     return max(0, int(np.ceil(float(qf.ppf(cr)) + 0.5)) - 1)
@@ -67,15 +81,15 @@ def order_up_to_level(qf: QuantileFunction, econ: SkuEconomics, cash_price: floa
 
 @dataclass(frozen=True, eq=False)
 class ValueCurve:
-    p_sell: np.ndarray        # (K,) P(k-th extra unit sells): S(ip+k) or phi_k
-    gain: float               # G
-    base: float               # g - h (- e)
-    unit_cost: float          # effective unit cost (tier price x (1 + cash price))
+    p_sell: np.ndarray  # (K,) P(k-th extra unit sells): S(ip+k) or phi_k
+    gain: float  # G
+    base: float  # g - h (- e)
+    unit_cost: float  # effective unit cost (tier price x (1 + cash price))
 
     def __post_init__(self) -> None:
         """Invariants (so concavity of V is guaranteed by construction, and tested in test_curves.py):
         p_sell is a 1-D non-increasing sequence of probabilities, gain > 0, everything finite."""
-        p = np.array(self.p_sell, dtype=float)            # copy; accepts lists
+        p = np.array(self.p_sell, dtype=float)  # copy; accepts lists
         if p.ndim != 1:
             raise ValueError("p_sell must be 1-D")
         if not (np.all(np.isfinite(p)) and np.all((p >= 0.0) & (p <= 1.0))):
@@ -132,28 +146,30 @@ class ValueCurve:
         return int(np.argmax(self.net_cum))
 
 
-def build_value_curve(p_sell, econ: SkuEconomics, *, cash_price: float = 0.0, perishable: bool = False,
-                      unit_cost: float | None = None) -> ValueCurve:
+def build_value_curve(
+    p_sell, econ: SkuEconomics, *, cash_price: float = 0.0, perishable: bool = False, unit_cost: float | None = None
+) -> ValueCurve:
     G = _positive_sell_gain(econ, perishable)
     ps = np.asarray(p_sell, dtype=float)
     if np.any(np.diff(ps) > 1e-9) or np.any(ps < -1e-9) or np.any(ps > 1 + 1e-9):
         raise ValueError("p_sell must be a non-increasing sequence of probabilities")
-    ps = np.clip(np.minimum.accumulate(ps), 0.0, 1.0)      # remove float noise (<= 1e-9) so V is exactly concave
+    ps = np.clip(np.minimum.accumulate(ps), 0.0, 1.0)  # remove float noise (<= 1e-9) so V is exactly concave
     base = econ.leftover_value - econ.holding_cost - (econ.disposal_cost if perishable else 0.0)
     uc = (econ.unit_cost if unit_cost is None else unit_cost) * (1.0 + cash_price)
     return ValueCurve(ps, G, base, uc)
 
 
-def value_curve_from_qf(qf: QuantileFunction, econ: SkuEconomics, kmax: int, *, cash_price: float = 0.0,
-                        unit_cost: float | None = None) -> ValueCurve:
+def value_curve_from_qf(
+    qf: QuantileFunction, econ: SkuEconomics, kmax: int, *, cash_price: float = 0.0, unit_cost: float | None = None
+) -> ValueCurve:
     """Non-perishable curve from the protection-interval demand quantile function."""
     k = np.arange(1, kmax + 1)
-    return build_value_curve(qf.sf_ge(econ.inventory_position + k), econ, cash_price=cash_price,
-                             perishable=False, unit_cost=unit_cost)
+    return build_value_curve(
+        qf.sf_ge(econ.inventory_position + k), econ, cash_price=cash_price, perishable=False, unit_cost=unit_cost
+    )
 
 
-def value_curve_from_phi(phi, econ: SkuEconomics, *, cash_price: float = 0.0,
-                         unit_cost: float | None = None) -> ValueCurve:
+def value_curve_from_phi(phi, econ: SkuEconomics, *, cash_price: float = 0.0, unit_cost: float | None = None) -> ValueCurve:
     """Perishable curve from FEFO sell-in-time probabilities (see fefo.py)."""
     return build_value_curve(phi, econ, cash_price=cash_price, perishable=True, unit_cost=unit_cost)
 
@@ -163,17 +179,26 @@ def service_level(qf: QuantileFunction, econ: SkuEconomics, q: int) -> float:
     return float(qf.cdf_le(econ.inventory_position + q))
 
 
-def candidate_cap(econ: SkuEconomics, qf: QuantileFunction, *, moq: int = 0, case_pack: int = 1,
-                  cash_cap: float | None = None, storage_cap: float | None = None,
-                  shelf_cap: float | None = None, cash_price: float = 0.0, perishable: bool = False,
-                  unit_cost: float | None = None) -> int:
+def candidate_cap(
+    econ: SkuEconomics,
+    qf: QuantileFunction,
+    *,
+    moq: int = 0,
+    case_pack: int = 1,
+    cash_cap: float | None = None,
+    storage_cap: float | None = None,
+    shelf_cap: float | None = None,
+    cash_price: float = 0.0,
+    perishable: bool = False,
+    unit_cost: float | None = None,
+) -> int:
     """K_i = max(MOQ, min(S* - ip, floor(cash cap / c), storage cap, shelf-life cap)), rounded up to a case pack.
 
     The max with MOQ keeps the value curve long enough to price a forced order above the profitable point.
     Use K_i as the tight big-M in q <= K_i * y."""
     s_star = order_up_to_level(qf, econ, cash_price, perishable, unit_cost)
     caps = [max(0.0, s_star - econ.inventory_position)]
-    c = (econ.unit_cost if unit_cost is None else unit_cost)
+    c = econ.unit_cost if unit_cost is None else unit_cost
     if cash_cap is not None and c > 0:
         caps.append(np.floor(cash_cap / c))
     if storage_cap is not None:
@@ -184,8 +209,7 @@ def candidate_cap(econ: SkuEconomics, qf: QuantileFunction, *, moq: int = 0, cas
     return int(np.ceil(k / case_pack) * case_pack)
 
 
-def candidate_quantities(cap: int, moq: int = 0, case_pack: int = 1, max_points: int = 12,
-                         must_include=()) -> list[int]:
+def candidate_quantities(cap: int, moq: int = 0, case_pack: int = 1, max_points: int = 12, must_include=()) -> list[int]:
     """Order-quantity breakpoints: 0 plus whole case packs in [max(MOQ, 1 pack), cap].
 
     If there are more packs than max_points - 1, keep both ends, the packs around each `must_include`

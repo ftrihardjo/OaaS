@@ -7,6 +7,7 @@ Symbol map (blueprint notation -> field):
 Sell-through is stored as UNITS sold per scenario (scenario_sold) plus stock_units, because portfolio
 sell-through must be a ratio of sums, not a sum of per-SKU ratios.
 """
+
 from __future__ import annotations
 
 import enum
@@ -21,7 +22,7 @@ from numpy.typing import ArrayLike
 from .quantile import QuantileFunction
 
 
-class OptionKind(str, enum.Enum):
+class OptionKind(enum.StrEnum):
     NULL = "null"
     REPLENISH = "replenish"
     TRANSFER = "transfer"
@@ -30,24 +31,24 @@ class OptionKind(str, enum.Enum):
     BUNDLE = "bundle"
 
 
-class PlanStatus(str, enum.Enum):
+class PlanStatus(enum.StrEnum):
     OPTIMAL = "optimal"
-    FEASIBLE = "feasible"      # incumbent found, gap not closed (time limit)
+    FEASIBLE = "feasible"  # incumbent found, gap not closed (time limit)
     INFEASIBLE = "infeasible"
-    TIMEOUT = "timeout"        # no incumbent
+    TIMEOUT = "timeout"  # no incumbent
     ERROR = "error"
 
 
 # --------------------------------------------------------------------------- SKU economics
 @dataclass(frozen=True)
 class SkuEconomics:
-    price: float                       # p
-    unit_cost: float                   # c (list cost; tier price is applied by the option generator)
-    leftover_value: float = 0.0        # g: value of a unit left over (~c if recurring, salvage if perishable)
-    holding_cost: float = 0.0          # h per unit per cycle
-    lost_sale_penalty: float = 0.0     # u
-    disposal_cost: float = 0.0         # e per expired unit (perishables)
-    inventory_position: float = 0.0    # ip = on hand + pipeline - backorders
+    price: float  # p
+    unit_cost: float  # c (list cost; tier price is applied by the option generator)
+    leftover_value: float = 0.0  # g: value of a unit left over (~c if recurring, salvage if perishable)
+    holding_cost: float = 0.0  # h per unit per cycle
+    lost_sale_penalty: float = 0.0  # u
+    disposal_cost: float = 0.0  # e per expired unit (perishables)
+    inventory_position: float = 0.0  # ip = on hand + pipeline - backorders
 
     def __post_init__(self) -> None:
         if not self.price > 0:
@@ -63,8 +64,8 @@ class SkuEconomics:
 
 @dataclass(frozen=True)
 class ShelfLifeSpec:
-    life_at_receipt_days: int          # guaranteed remaining life at receipt (not the order lead time)
-    min_remaining_days: int = 0        # l_min promised to customers
+    life_at_receipt_days: int  # guaranteed remaining life at receipt (not the order lead time)
+    min_remaining_days: int = 0  # l_min promised to customers
 
     @property
     def sellable_window(self) -> int:  # W = life - l_min; W <= 0 voids the option
@@ -75,6 +76,7 @@ class ShelfLifeSpec:
 class Lot:
     """Stock that exists (or is already ordered): `units` sellable from day `available_from`,
     for `sellable_days` days (net of the minimum-remaining-life promise)."""
+
     units: float
     available_from: int = 0
     sellable_days: int = 1
@@ -87,8 +89,8 @@ class Lot:
 # --------------------------------------------------------------------------- supplier rules
 @dataclass(frozen=True)
 class PriceTier:
-    min_qualifying: float              # b_{s,tau}: qualifying volume (or spend) needed
-    unit_discount: float = 0.0         # fraction off list cost
+    min_qualifying: float  # b_{s,tau}: qualifying volume (or spend) needed
+    unit_discount: float = 0.0  # fraction off list cost
 
 
 @dataclass(frozen=True)
@@ -106,11 +108,11 @@ class SkuSupply:
 @dataclass(frozen=True, eq=False)
 class SupplierTerms:
     supplier: str
-    mov: float = 0.0                   # minimum order value
-    fixed_fee: float = 0.0             # F_s
+    mov: float = 0.0  # minimum order value
+    fixed_fee: float = 0.0  # F_s
     payment_term_weeks: int = 0
     tiers: tuple[PriceTier, ...] = (PriceTier(0.0, 0.0),)
-    lead_time: QuantileFunction | None = None   # days, from leadtime.py or synth
+    lead_time: QuantileFunction | None = None  # days, from leadtime.py or synth
 
     def require_lead_time(self) -> QuantileFunction:
         if self.lead_time is None:
@@ -122,8 +124,8 @@ class SupplierTerms:
 class CashInputs:
     opening_cash: float
     min_balance: float
-    inflows: np.ndarray                # I_t conservative expected inflow per week
-    payables: np.ndarray               # Pay_t already committed per week
+    inflows: np.ndarray  # I_t conservative expected inflow per week
+    payables: np.ndarray  # Pay_t already committed per week
 
     def __post_init__(self) -> None:
         if np.shape(self.inflows) != np.shape(self.payables):
@@ -132,17 +134,16 @@ class CashInputs:
     @property
     def capacity(self) -> np.ndarray:
         """CC_t = Cash0 - minbal + sum_{pi<=t} I_pi - sum_{pi<=t} Pay_pi  (cumulative ledger)."""
-        return (self.opening_cash - self.min_balance
-                + np.cumsum(self.inflows) - np.cumsum(self.payables))
+        return self.opening_cash - self.min_balance + np.cumsum(self.inflows) - np.cumsum(self.payables)
 
 
 # --------------------------------------------------------------------------- scenarios
 @dataclass(frozen=True, eq=False)
 class ScenarioSet:
-    keys: tuple[str, ...]              # SKU keys, column order of the arrays below
-    daily: np.ndarray                  # (R, N, H) float32 demand paths
-    lead_days: np.ndarray              # (R, N) int32 lead time in days
-    weights: np.ndarray                # (R,) probabilities, sum to 1
+    keys: tuple[str, ...]  # SKU keys, column order of the arrays below
+    daily: np.ndarray  # (R, N, H) float32 demand paths
+    lead_days: np.ndarray  # (R, N) int32 lead time in days
+    weights: np.ndarray  # (R,) probabilities, sum to 1
     seed: int = 0
     meta: Mapping[str, Any] = field(default_factory=dict)
 
@@ -168,12 +169,14 @@ class ScenarioSet:
     def index(self, key: str) -> int:
         return self.keys.index(key)
 
-    def subset(self, idx: Sequence[int], weights: ArrayLike | None = None,
-               meta: Mapping[str, Any] | None = None) -> ScenarioSet:
+    def subset(
+        self, idx: Sequence[int], weights: ArrayLike | None = None, meta: Mapping[str, Any] | None = None
+    ) -> ScenarioSet:
         rows = np.asarray(idx, dtype=int)
         w = self.weights[rows] if weights is None else np.asarray(weights, dtype=float)
-        return ScenarioSet(self.keys, self.daily[rows], self.lead_days[rows], w / w.sum(),
-                           self.seed, {**self.meta, **(meta or {})})
+        return ScenarioSet(
+            self.keys, self.daily[rows], self.lead_days[rows], w / w.sum(), self.seed, {**self.meta, **(meta or {})}
+        )
 
     def fingerprint(self) -> str:
         h = hashlib.blake2b(digest_size=12)
@@ -191,17 +194,17 @@ class Option:
     supplier: str | None = None
     tier: int | None = None
     qty: int = 0
-    value: float = 0.0                           # V_o expected net value
-    cash: np.ndarray = field(default_factory=lambda: np.zeros(1))   # cash[W]; outflow > 0, inflow < 0
-    spend: float = 0.0                           # purchase spend (MOV checks)
-    qual: float = 0.0                            # qualifying volume (tier checks)
-    vol: float = 0.0                             # storage / transport volume
-    service_level: float = 1.0                   # SL_o
-    expected_waste: float = 0.0                  # W_exp
-    price_change: int = 0                        # chg
-    scenario_margin: np.ndarray | None = None    # V_r (R,)
-    scenario_sold: np.ndarray | None = None      # units sold per scenario (R,)
-    stock_units: float = 0.0                     # units available to sell under this option
+    value: float = 0.0  # V_o expected net value
+    cash: np.ndarray = field(default_factory=lambda: np.zeros(1))  # cash[W]; outflow > 0, inflow < 0
+    spend: float = 0.0  # purchase spend (MOV checks)
+    qual: float = 0.0  # qualifying volume (tier checks)
+    vol: float = 0.0  # storage / transport volume
+    service_level: float = 1.0  # SL_o
+    expected_waste: float = 0.0  # W_exp
+    price_change: int = 0  # chg
+    scenario_margin: np.ndarray | None = None  # V_r (R,)
+    scenario_sold: np.ndarray | None = None  # units sold per scenario (R,)
+    stock_units: float = 0.0  # units available to sell under this option
     meta: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -212,8 +215,11 @@ class Option:
             raise ValueError("value and cash must be finite")
         if not 0.0 <= self.service_level <= 1.0 + 1e-9:
             raise ValueError("service_level must be in [0, 1]")
-        if (self.scenario_margin is not None and self.scenario_sold is not None
-                and np.shape(self.scenario_margin) != np.shape(self.scenario_sold)):
+        if (
+            self.scenario_margin is not None
+            and self.scenario_sold is not None
+            and np.shape(self.scenario_margin) != np.shape(self.scenario_sold)
+        ):
             raise ValueError("scenario_margin and scenario_sold must have the same shape")
 
     @property
@@ -241,8 +247,8 @@ class PlanResult:
     status: PlanStatus
     objective: float | None = None
     best_bound: float | None = None
-    chosen: Mapping[str, Option] = field(default_factory=dict)       # sku -> selected option
-    cash_duals: np.ndarray | None = None                             # lambda_t >= 0
+    chosen: Mapping[str, Option] = field(default_factory=dict)  # sku -> selected option
+    cash_duals: np.ndarray | None = None  # lambda_t >= 0
     reduced_costs: Mapping[tuple[str, int], float] = field(default_factory=dict)
     solver_seconds: float = 0.0
     input_hash: str = ""

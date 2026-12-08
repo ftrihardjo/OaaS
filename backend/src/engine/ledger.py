@@ -9,6 +9,7 @@ conservative and avoids the fixed point of pricing new stock with the revenue it
 
 A negative CC_t is reported, not raised: the merchant is already short before buying anything.
 """
+
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -38,8 +39,14 @@ def weighted_quantile(x: np.ndarray, w: np.ndarray, kappa: float) -> float:
     return float(xs[min(idx, xs.size - 1)])
 
 
-def baseline_receipts(scn: ScenarioSet, economics: Mapping[str, SkuEconomics], *, weeks: int,
-                      collection_lag_weeks: int = 0, days_per_week: int = 7) -> np.ndarray:
+def baseline_receipts(
+    scn: ScenarioSet,
+    economics: Mapping[str, SkuEconomics],
+    *,
+    weeks: int,
+    collection_lag_weeks: int = 0,
+    days_per_week: int = 7,
+) -> np.ndarray:
     """(R, weeks) cash collected from selling existing stock, with no replenishment.
 
     Cumulative sales are capped at the inventory position, so served = diff(min(cumsum(d), ip)).
@@ -66,8 +73,7 @@ def baseline_receipts(scn: ScenarioSet, economics: Mapping[str, SkuEconomics], *
     return out
 
 
-def cumulative_receipt_quantiles(receipts: np.ndarray, weights: np.ndarray,
-                                 kappa: float) -> np.ndarray:
+def cumulative_receipt_quantiles(receipts: np.ndarray, weights: np.ndarray, kappa: float) -> np.ndarray:
     """q_kappa of the CUMULATIVE receipts, one quantile per week — not a sum of weekly quantiles."""
     rec = np.asarray(receipts, dtype=float)
     if rec.ndim != 2:
@@ -78,9 +84,9 @@ def cumulative_receipt_quantiles(receipts: np.ndarray, weights: np.ndarray,
 
 @dataclass(frozen=True, eq=False)
 class CashLedger:
-    capacity: np.ndarray          # (W,) cumulative cash available for purchases
-    receipts_q: np.ndarray        # (W,) cumulative receipt quantiles
-    payables_cum: np.ndarray      # (W,)
+    capacity: np.ndarray  # (W,) cumulative cash available for purchases
+    receipts_q: np.ndarray  # (W,) cumulative receipt quantiles
+    payables_cum: np.ndarray  # (W,)
     opening_cash: float
     min_balance: float
     kappa: float
@@ -109,8 +115,9 @@ class CashLedger:
         return bool(self.shortfall_weeks)
 
 
-def build_ledger(cash: CashInputs, receipts: np.ndarray | None = None,
-                 weights: np.ndarray | None = None, kappa: float = 0.20) -> CashLedger:
+def build_ledger(
+    cash: CashInputs, receipts: np.ndarray | None = None, weights: np.ndarray | None = None, kappa: float = 0.20
+) -> CashLedger:
     """With no scenarios this reduces exactly to CashInputs.capacity (the deterministic bridge)."""
     payables = np.asarray(cash.payables, dtype=float)
     if receipts is None:
