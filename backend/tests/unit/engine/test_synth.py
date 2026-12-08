@@ -8,13 +8,21 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from hypothesis import assume, given, settings, strategies as st
+from hypothesis import assume, given, settings
+from hypothesis import strategies as st
 from scipy.stats import nbinom
 
 from src.engine.contracts import PriceTier, SupplierTerms
 from src.engine.quantile import DEFAULT_LEVELS
-from src.engine.synth import (SyntheticMerchant, intermittent_qf, lognormal_qf, make_merchant,
-                              nb_daily_qf, simulate_history, three_sku_two_supplier)
+from src.engine.synth import (
+    SyntheticMerchant,
+    intermittent_qf,
+    lognormal_qf,
+    make_merchant,
+    nb_daily_qf,
+    simulate_history,
+    three_sku_two_supplier,
+)
 
 finite = dict(allow_nan=False, allow_infinity=False)
 NO_DEADLINE = settings(deadline=None, max_examples=40)

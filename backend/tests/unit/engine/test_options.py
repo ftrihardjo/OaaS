@@ -3,14 +3,15 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
-from src.engine.contracts import ShelfLifeSpec, PriceTier, SkuEconomics, SkuSupply, SupplierTerms
-from src.engine.curves import build_value_curve, sell_gain
+from src.engine.contracts import PriceTier, ShelfLifeSpec, SkuEconomics, SkuSupply, SupplierTerms
+from src.engine.curves import build_value_curve
+from src.engine.fefo import fefo_phi
 from src.engine.options import generate_options, reduced_cost, sku_options
 from src.engine.scenarios import protection_demand
-from src.engine.synth import make_merchant, lognormal_qf
-from src.engine.fefo import fefo_phi
+from src.engine.synth import lognormal_qf, make_merchant
 
 finite = dict(allow_nan=False, allow_infinity=False)
 NO_DEADLINE = settings(deadline=None, max_examples=30)

@@ -6,8 +6,8 @@ MIP — a MIP has no duals.
 """
 from __future__ import annotations
 
-import numpy as np
 import highspy
+import numpy as np
 
 from .master import MasterModel
 

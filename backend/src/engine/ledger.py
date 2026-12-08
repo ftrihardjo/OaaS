@@ -11,8 +11,8 @@ A negative CC_t is reported, not raised: the merchant is already short before bu
 """
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Mapping, Sequence
 
 import numpy as np
 

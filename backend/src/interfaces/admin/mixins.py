@@ -49,7 +49,7 @@ class TextCsvExportMixin:
 
         names = self.get_export_columns()  # type: ignore[attr-defined]
 
-        async def generate(writer: Writer) -> AsyncGenerator[Any, None]:
+        async def generate(writer: Writer) -> AsyncGenerator[Any]:
             yield writer.writerow(names)
 
             for row in data:

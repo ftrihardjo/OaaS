@@ -19,13 +19,13 @@ Two conventions that matter downstream:
 """
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal, Mapping, Sequence
+from typing import Literal
 
 import numpy as np
 
-from .contracts import (Lot, Option, ScenarioSet, ShelfLifeSpec, SkuEconomics, SkuSupply,
-                        SupplierTerms)
+from .contracts import Lot, Option, ScenarioSet, ShelfLifeSpec, SkuEconomics, SkuSupply, SupplierTerms
 from .curves import candidate_cap, candidate_quantities, sell_gain, value_curve_from_phi
 from .fefo import fefo_phi
 from .quantile import QuantileFunction

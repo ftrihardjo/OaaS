@@ -1,9 +1,11 @@
 """Property tests for src/engine/quantile.py."""
+import dataclasses
+
 import numpy as np
 import pytest
-from hypothesis import assume, given, settings, strategies as st
+from hypothesis import assume, given, settings
+from hypothesis import strategies as st
 from scipy.stats import kstest
-import dataclasses
 
 from src.engine.quantile import DEFAULT_LEVELS, QuantileFunction, make_qf, vincentize
 

@@ -26,8 +26,9 @@ and then into scenarios.generate_scenarios().  Pure numpy/scipy; fully determini
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal, Mapping
+from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -69,7 +70,7 @@ class LeadTimeObservations:
         object.__setattr__(self, "censored", c)
 
     @classmethod
-    def from_array(cls, days: ArrayLike, censored: ArrayLike | None = None) -> "LeadTimeObservations":
+    def from_array(cls, days: ArrayLike, censored: ArrayLike | None = None) -> LeadTimeObservations:
         d = np.asarray(days, dtype=float).ravel()
         return cls(d, np.zeros(len(d), dtype=bool) if censored is None else np.asarray(censored, dtype=bool).ravel())
 
@@ -221,11 +222,11 @@ def _trim_outliers(obs: LeadTimeObservations, z: float) -> tuple[LeadTimeObserva
     return LeadTimeObservations(obs.days[keep], obs.censored[keep]), int(drop.sum())
 
 
-def _as_obs(x: "LeadTimeObservations | ArrayLike") -> LeadTimeObservations:
+def _as_obs(x: LeadTimeObservations | ArrayLike) -> LeadTimeObservations:
     return x if isinstance(x, LeadTimeObservations) else LeadTimeObservations.from_array(x)
 
 
-def fit_lead_time(obs: "LeadTimeObservations | ArrayLike", *, family: Family | Literal["auto"] = "lognormal",
+def fit_lead_time(obs: LeadTimeObservations | ArrayLike, *, family: Family | Literal["auto"] = "lognormal",
                   shift: float | Literal["auto"] = 0.0, min_obs: int = 2, outlier_z: float = 6.0) -> LeadTimeFit | None:
     """Maximum-likelihood fit of one supplier's lead times. Returns None when fewer than `min_obs` receipts remain.
 
@@ -305,7 +306,7 @@ def learn_stated_bias(fits: Mapping[str, LeadTimeFit], stated: Mapping[str, floa
 
 
 # --------------------------------------------------------------------------- the hierarchy
-def fit_hierarchy(data: Mapping[str, "LeadTimeObservations | ArrayLike"], *,
+def fit_hierarchy(data: Mapping[str, LeadTimeObservations | ArrayLike], *,
                   parent_of: Mapping[str, str | None] | None = None, stated: Mapping[str, float] | None = None,
                   family: Family = "lognormal", shift: float | Mapping[str, float] = 0.0, min_obs: int = 4,
                   outlier_z: float = 6.0, category_pseudo_groups: float = 3.0,

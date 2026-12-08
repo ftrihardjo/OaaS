@@ -3,14 +3,30 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from src.engine.leadtime import (
-    CV_BOUNDS, DEFAULT_CV, DEFAULT_MEAN_DAYS, DEFAULT_STATED_BIAS, LEAD_LEVELS,
-    MIN_EXCESS_DAYS, WEAK_TAU2_ETA, LeadTimeFit, LeadTimeObservations,
-    _dist, _standard_errors, estimate_tau2, fit_from_stated, fit_hierarchy,
-    fit_lead_time, learn_stated_bias, observations_from_dates, pooled_mean,
-    prior_fit, shrink,
+    CV_BOUNDS,
+    DEFAULT_CV,
+    DEFAULT_MEAN_DAYS,
+    DEFAULT_STATED_BIAS,
+    LEAD_LEVELS,
+    MIN_EXCESS_DAYS,
+    WEAK_TAU2_ETA,
+    LeadTimeFit,
+    LeadTimeObservations,
+    _dist,
+    _standard_errors,
+    estimate_tau2,
+    fit_from_stated,
+    fit_hierarchy,
+    fit_lead_time,
+    learn_stated_bias,
+    observations_from_dates,
+    pooled_mean,
+    prior_fit,
+    shrink,
 )
 
 finite = dict(allow_nan=False, allow_infinity=False)

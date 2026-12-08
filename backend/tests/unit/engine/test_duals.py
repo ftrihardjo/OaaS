@@ -6,12 +6,12 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from src.engine.contracts import Option
 from src.engine.ledger import CashLedger, baseline_receipts, build_ledger
-from src.engine.milp.duals import (early_payment_premium, ledger_duals, payment_prices,
-                                   reduced_costs)
+from src.engine.milp.duals import early_payment_premium, ledger_duals, payment_prices, reduced_costs
 from src.engine.milp.master import build_master, solve_master
 from src.engine.options import generate_options, reduced_cost
 from src.engine.synth import make_merchant

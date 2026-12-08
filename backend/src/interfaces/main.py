@@ -17,7 +17,7 @@ settings = get_settings()
 
 
 @asynccontextmanager
-async def lifespan_with_security(app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan_with_security(app: FastAPI) -> AsyncGenerator[None]:
     """The app's lifespan, with the production security validation in front of it.
 
     Builds the factory's lifespan here, reading the startup settings this app honours.

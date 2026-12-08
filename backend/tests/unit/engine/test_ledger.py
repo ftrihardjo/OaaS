@@ -3,11 +3,19 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from src.engine.contracts import CashInputs, Option
-from src.engine.ledger import (baseline_receipts, build_ledger, cumulative_receipt_quantiles,
-                               is_feasible, remaining_capacity, weighted_quantile, CashLedger)
+from src.engine.ledger import (
+    CashLedger,
+    baseline_receipts,
+    build_ledger,
+    cumulative_receipt_quantiles,
+    is_feasible,
+    remaining_capacity,
+    weighted_quantile,
+)
 from src.engine.quantile import DEFAULT_LEVELS
 from src.engine.synth import make_merchant
 

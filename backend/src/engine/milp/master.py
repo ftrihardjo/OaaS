@@ -10,12 +10,13 @@ Ablation flags remove a row so the tests can show the bug it prevents.
 """
 from __future__ import annotations
 
+import time
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any
 
 import highspy
 import numpy as np
-import time
 
 from ..contracts import Option, PlanResult, PlanStatus, SupplierTerms
 from ..ledger import CashLedger
@@ -182,15 +183,22 @@ def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0
     h.setOptionValue("time_limit", float(time_limit))
     h.setOptionValue("mip_rel_gap", float(gap))
     t0 = time.perf_counter()
-    h.run()
+    run_status = h.run()
     elapsed = time.perf_counter() - t0
+    if run_status != highspy.HighsStatus.kOk:
+        return PlanResult(PlanStatus.ERROR, solver_seconds=elapsed, input_hash=input_hash,
+                          diagnostics=(f"HiGHS run() returned {run_status}",))
     info = h.getInfo()
     status = h.getModelStatus()
     obj = float(h.getObjectiveValue())
     sol = h.getSolution()
     if not sol.value_valid or not np.isfinite(obj):
-        st = (PlanStatus.INFEASIBLE if status == highspy.HighsModelStatus.kInfeasible
-              else PlanStatus.TIMEOUT)
+        if status == highspy.HighsModelStatus.kInfeasible:
+            st = PlanStatus.INFEASIBLE
+        elif status == highspy.HighsModelStatus.kTimeLimit:
+            st = PlanStatus.TIMEOUT
+        else:
+            st = PlanStatus.ERROR          # kNotset means "never solved", not "ran out of time"
         return PlanResult(st, solver_seconds=elapsed, input_hash=input_hash,
                           diagnostics=(f"no incumbent; HiGHS status {status}",))
     chosen = {k: model.options[k][j] for (k, j), c in model.w.items() if sol.col_value[c] > 0.5}

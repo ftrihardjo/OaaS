@@ -21,7 +21,7 @@ each SKU's block of dimensions; n is rounded up to a power of two).
 from __future__ import annotations
 
 import zlib
-from typing import Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 from scipy.stats import norm, qmc

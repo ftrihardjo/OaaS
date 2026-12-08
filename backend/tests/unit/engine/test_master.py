@@ -5,16 +5,17 @@ feasible. Each ablation removes one row and asserts the bug it prevents actually
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
-from src.engine.ledger import baseline_receipts, build_ledger, CashLedger
+from src.engine.contracts import PlanStatus
+from src.engine.ledger import CashLedger, baseline_receipts, build_ledger
 from src.engine.milp.duals import early_payment_premium, ledger_duals, payment_prices, reduced_costs
 from src.engine.milp.master import build_master, solve_master
 from src.engine.options import generate_options, reduced_cost
 from src.engine.synth import make_merchant, three_sku_two_supplier
-from src.engine.contracts import PlanStatus
-from dataclasses import replace
 
 pytestmark = pytest.mark.solver
 WEEKS = 4

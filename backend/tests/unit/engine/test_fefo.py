@@ -1,7 +1,8 @@
 """Property tests for src/engine/fefo.py, checked against an independent scalar reference simulator."""
 import numpy as np
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from src.engine.contracts import Lot, ShelfLifeSpec
 from src.engine.fefo import fefo_phi, simulate_fefo

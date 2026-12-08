@@ -39,7 +39,7 @@ async def dispose_taskiq_engine() -> None:
     await _engine.dispose()
 
 
-async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
+async def get_db_session() -> AsyncGenerator[AsyncSession]:
     """Get a database session for taskiq tasks.
 
     Provides a database session with proper lifecycle management for

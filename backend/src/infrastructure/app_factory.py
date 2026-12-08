@@ -45,7 +45,7 @@ def lifespan_factory(
     """
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         initialization_complete = Event()
         app.state.initialization_complete = initialization_complete
 

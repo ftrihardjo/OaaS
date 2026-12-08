@@ -12,8 +12,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.stats import nbinom, norm
 
-from .contracts import (CashInputs, Lot, PriceTier, ScenarioSet, ShelfLifeSpec, SkuEconomics, SkuSupply,
-                        SupplierTerms)
+from .contracts import CashInputs, Lot, PriceTier, ScenarioSet, ShelfLifeSpec, SkuEconomics, SkuSupply, SupplierTerms
 from .quantile import DEFAULT_LEVELS, QuantileFunction
 from .scenarios import generate_scenarios
 

@@ -3,11 +3,22 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from src.engine.contracts import (
-    CashInputs, Lot, Option, OptionKind, PlanResult, PlanStatus, PriceTier,
-    ScenarioSet, ShelfLifeSpec, SkuEconomics, SkuSupply, SupplierTerms,
+    CashInputs,
+    Lot,
+    Option,
+    OptionKind,
+    PlanResult,
+    PlanStatus,
+    PriceTier,
+    ScenarioSet,
+    ShelfLifeSpec,
+    SkuEconomics,
+    SkuSupply,
+    SupplierTerms,
 )
 from src.engine.quantile import make_qf
 

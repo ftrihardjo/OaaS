@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import enum
 import hashlib
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -168,7 +169,7 @@ class ScenarioSet:
         return self.keys.index(key)
 
     def subset(self, idx: Sequence[int], weights: ArrayLike | None = None,
-               meta: Mapping[str, Any] | None = None) -> "ScenarioSet":
+               meta: Mapping[str, Any] | None = None) -> ScenarioSet:
         rows = np.asarray(idx, dtype=int)
         w = self.weights[rows] if weights is None else np.asarray(weights, dtype=float)
         return ScenarioSet(self.keys, self.daily[rows], self.lead_days[rows], w / w.sum(),
@@ -231,7 +232,7 @@ class Option:
         return self.scenario_sold / self.stock_units
 
     @classmethod
-    def null(cls, sku: str, weeks: int = 1, service_level: float = 0.0) -> "Option":
+    def null(cls, sku: str, weeks: int = 1, service_level: float = 0.0) -> Option:
         return cls(sku=sku, kind=OptionKind.NULL, cash=np.zeros(weeks), service_level=service_level)
 
 

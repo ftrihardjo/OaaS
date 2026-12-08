@@ -3,14 +3,15 @@
 Concavity is an invariant the type guarantees (ValueCurve.__post_init__ rejects increasing p_sell and
 non-positive gain); these tests check that the guarantee really carries through to every derived array.
 """
-import numpy as np
-import pytest
-from hypothesis import assume, given, settings, strategies as st
 import math
 from dataclasses import replace
 
+import numpy as np
+import pytest
+from hypothesis import assume, given
+from hypothesis import strategies as st
+
 from src.engine.contracts import SkuEconomics
-from src.engine.synth import lognormal_qf
 from src.engine.curves import (
     ValueCurve,
     build_value_curve,
@@ -18,10 +19,11 @@ from src.engine.curves import (
     candidate_quantities,
     critical_ratio,
     order_up_to_level,
-    service_level,          # <-- add this
+    service_level,  # <-- add this
     value_curve_from_phi,
     value_curve_from_qf,
 )
+from src.engine.synth import lognormal_qf
 
 finite = dict(allow_nan=False, allow_infinity=False)
 decreasing_probs = (st.lists(st.floats(0.0, 1.0, **finite), min_size=1, max_size=200)

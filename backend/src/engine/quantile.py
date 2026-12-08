@@ -14,8 +14,8 @@ sf_ge(k) = P(D >= k) and cdf_le(k) = P(D <= k) so that rounding samples gives th
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Callable, Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -110,13 +110,13 @@ class QuantileFunction:
         kv, ku = self.knots_v, self.knots_u          # piecewise-linear Q: sum of trapezoids
         return float(np.dot(0.5 * (kv[1:] + kv[:-1]), np.diff(ku)))
 
-    def scaled(self, factor: float) -> "QuantileFunction":
+    def scaled(self, factor: float) -> QuantileFunction:
         """Scale family: Q'(u) = factor * Q(u)  (used for price-response m_k * Q_t(u) in markdown)."""
         if not factor > 0:
             raise ValueError("factor must be positive")
         return QuantileFunction(self.levels, self.values * factor, self.floor * factor)
 
-    def shifted(self, delta: float) -> "QuantileFunction":
+    def shifted(self, delta: float) -> QuantileFunction:
         return QuantileFunction(self.levels, self.values + delta, self.floor + delta)
 
     def sample(self, n: int, rng: np.random.Generator) -> np.ndarray:
@@ -156,7 +156,7 @@ class QuantileFunction:
 
     @classmethod
     def from_ppf(cls, ppf: Callable[[np.ndarray], np.ndarray], levels: ArrayLike = DEFAULT_LEVELS,
-                 floor: float = 0.0) -> "QuantileFunction":
+                 floor: float = 0.0) -> QuantileFunction:
         lv = np.asarray(levels, dtype=float)
         return cls(lv, np.asarray(ppf(lv), dtype=float), floor)
 
