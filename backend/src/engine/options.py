@@ -122,8 +122,9 @@ def sku_options(
         cap = min(cap, _round_up(max(float(sup.moq), float(np.dot(w, n_r))), sup.case_pack))
         vc = value_curve_from_phi(p_sell[:cap], econ, unit_cost=econ.unit_cost * (1 - terms.tiers[-1].unit_discount))
         must = [vc.argmax_q()]
-        def sold_of(q):
+        def _sold_of(q: int) -> np.ndarray:
             return np.minimum(float(q), n_r)
+        sold_of = _sold_of
         sl_dem = _window_demand(scn, i, shelf)
     else:
         k = np.arange(1, cap + 1)
@@ -139,8 +140,9 @@ def sku_options(
                 )
             )
         ]
-        def sold_of(q):
+        def _sold_replenish(q: int) -> np.ndarray:
             return cum_sold[:, q - 1].astype(float)
+        sold_of = _sold_replenish
         sl_dem = dem
 
     gain = sell_gain(econ, perishable)
