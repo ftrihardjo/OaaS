@@ -171,3 +171,12 @@ def test_baseline_receipts_rejects_bad_horizon_or_lag(weeks, lag, dpw):
 def test_cash_ledger_rejects_malformed_arrays(cap, rec, pay):
     with pytest.raises(ValueError):
         CashLedger(cap, rec, pay, 0.0, 0.0, 0.2)
+
+
+def test_build_ledger_defaults_to_uniform_scenario_weights():
+    m, scn = _merchant()
+    rec = baseline_receipts(scn, m.economics, weeks=4)
+    a = build_ledger(m.cash, rec)                       # weights default to uniform
+    b = build_ledger(m.cash, rec, np.full(scn.n_scenarios, 1.0 / scn.n_scenarios), 0.2)
+    np.testing.assert_allclose(a.capacity, b.capacity)
+    np.testing.assert_allclose(a.receipts_q, b.receipts_q)

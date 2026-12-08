@@ -102,7 +102,7 @@ def sku_options(scn: ScenarioSet, key: str, econ: SkuEconomics, sup: SkuSupply,
     if perishable:
         res = fefo_phi(scn.daily[:, i, :], scn.lead_days[:, i], shelf, cap, lots,
                        weights=w, allow_truncation=True)
-        if not res.valid:
+        if not res.valid:   # pragma: no cover - unreachable: W<=0 returns above, truncation allowed
             return SkuOptions(key, (null,), 0, ("FEFO returned no sellable window",))
         p_sell, n_r = res.phi, res.new_lot_demand
         # Shelf-life cap: expected units an unlimited delivery would sell before expiry.

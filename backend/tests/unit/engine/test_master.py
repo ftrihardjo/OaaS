@@ -172,3 +172,14 @@ def test_an_infeasible_ledger_reports_infeasible_not_a_plan():
                        led.opening_cash, led.min_balance, led.kappa)
     plan = solve_master(build_master(opts, m.suppliers, broke, scn.weights))
     assert plan.status is PlanStatus.INFEASIBLE and not plan.chosen
+
+
+def test_an_infeasible_ledger_is_reported_by_both_the_mip_and_the_relaxation():
+    m, scn, opts, led = _instance()
+    broke = CashLedger(np.full(WEEKS, -1.0), led.receipts_q, led.payables_cum,
+                       led.opening_cash, led.min_balance, led.kappa)
+    model = build_master(opts, m.suppliers, broke, scn.weights)
+    plan = solve_master(model)                                   # master.py:112
+    assert plan.status is PlanStatus.INFEASIBLE and not plan.chosen
+    with pytest.raises(RuntimeError, match="no duals"):          # duals.py:31
+        ledger_duals(model)

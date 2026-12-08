@@ -253,3 +253,12 @@ def test_a_zero_cap_yields_only_the_null_option():
                      weeks=WEEKS, review_days=m.review_days)
     assert len(so.options) == 1 and so.options[0].is_null and so.cap == 0
     assert any("cap is zero" in d for d in so.diagnostics)
+
+
+def test_unknown_tier_basis_is_rejected():
+    m, scn = _case()
+    key = scn.keys[0]
+    with pytest.raises(ValueError, match="tier basis"):
+        sku_options(scn, key, m.economics[key], m.supply[key],
+                    m.suppliers[m.supply[key].supplier], weeks=WEEKS,
+                    review_days=m.review_days, tier_basis="volume")
