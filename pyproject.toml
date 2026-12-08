@@ -19,9 +19,9 @@
 name = "fastapi-boilerplate-workspace"
 version = "0"
 description = "Workspace root — see backend/ and cli/ for actual packages."
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = [
-    "pulp[highs]>=3.3.2",
+    "highspy>=1.16",
 ]
 
 [tool.uv.workspace]

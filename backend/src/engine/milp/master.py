@@ -76,9 +76,10 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
     sigma = {k: col(0.0, INF, -(service_penalty or {}).get(k, 0.0), False) for k in keys}
     chi = ([col(0.0, 1.0, -1e3 * float(p_w[r]), True) for r in range(R)]
            if sell_through_target is not None else [])
-    eta = col(-INF, INF, 0.0, False) if cvar_floor is not None else None
-    assert eta is not None
-    u = ([col(0.0, INF, 0.0, False) for r in range(R)] if cvar_floor is not None else [])
+    # eta is always allocated (fixed at 0 when CVaR is off) so its type is int, not int | None.
+    cvar_on = cvar_floor is not None
+    eta = col(-INF if cvar_on else 0.0, INF if cvar_on else 0.0, 0.0, False)
+    u = [col(0.0, INF, 0.0, False) for r in range(R)] if cvar_on else []
 
     n = len(lo)
     h.addVars(n, np.array(lo, dtype=float), np.array(up, dtype=float))

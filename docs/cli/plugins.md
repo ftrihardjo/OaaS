@@ -76,7 +76,7 @@ def deploy(
 [project]
 name = "bp-deploy-fly"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = ["typer>=0.12"]
 
 [project.entry-points."bp.commands"]
@@ -250,7 +250,7 @@ A feature plugin writes into a directory that still exists in the layout — tha
 [project]
 name = "bp-feature-audit-log"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = ["fastapi-boilerplate-cli"]
 
 [project.entry-points."bp.features"]
