@@ -5,11 +5,12 @@ import numpy as np
 import pytest
 from hypothesis import given, settings, strategies as st
 
-from src.engine.contracts import ShelfLifeSpec
+from src.engine.contracts import ShelfLifeSpec, PriceTier, SkuEconomics, SkuSupply, SupplierTerms
 from src.engine.curves import build_value_curve, sell_gain
 from src.engine.options import generate_options, reduced_cost, sku_options
 from src.engine.scenarios import protection_demand
-from src.engine.synth import make_merchant
+from src.engine.synth import make_merchant, lognormal_qf
+from src.engine.fefo import fefo_phi
 
 finite = dict(allow_nan=False, allow_infinity=False)
 NO_DEADLINE = settings(deadline=None, max_examples=30)
@@ -47,7 +48,6 @@ def test_value_matches_the_value_curve_at_the_same_tier_price(perishable):
         econ = m.economics[key]
         for o in so.options[1:]:
             if perishable:
-                from src.engine.fefo import fefo_phi
                 i = scn.index(key)
                 phi = fefo_phi(scn.daily[:, i, :], scn.lead_days[:, i], m.shelf[key], o.qty,
                                m.lots.get(key, ()), weights=scn.weights, allow_truncation=True).phi
@@ -136,7 +136,6 @@ def test_sold_units_are_bounded_and_waste_is_the_complement(perishable):
 
 def test_perishable_sold_units_are_min_of_q_and_the_unlimited_lot():
     """The FEFO lemma, carried through into the option: no per-q re-simulation is needed."""
-    from src.engine.fefo import fefo_phi
     m, scn = _case(perishable=True)
     for key, so in _opts(m, scn).items():
         i = scn.index(key)
@@ -202,7 +201,6 @@ def test_options_are_crn_stable_when_a_sku_is_added():
 
 
 def test_tier_discount_outside_zero_one_is_rejected():
-    from src.engine.contracts import PriceTier
     m, scn = _case()
     key = scn.keys[0]
     sup = m.supply[key]
@@ -243,8 +241,6 @@ def test_unknown_tier_basis_is_rejected():
 
 def test_a_zero_cap_yields_only_the_null_option():
     """CR ~ 0.001 with a huge inventory position puts S* below ip, so cap = 0 and only null remains."""
-    from src.engine.contracts import SkuEconomics, SkuSupply, SupplierTerms
-    from src.engine.synth import lognormal_qf
     m, scn = _case()
     key = scn.keys[0]
     econ = SkuEconomics(price=10.0, unit_cost=9.99, leftover_value=0.0, inventory_position=100.0)

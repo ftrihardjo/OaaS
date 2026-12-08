@@ -15,6 +15,7 @@ from typing import Any, Mapping
 
 import highspy
 import numpy as np
+import time
 
 from ..contracts import Option, PlanResult, PlanStatus, SupplierTerms
 from ..ledger import CashLedger
@@ -76,6 +77,7 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
     chi = ([col(0.0, 1.0, -1e3 * float(p_w[r]), True) for r in range(R)]
            if sell_through_target is not None else [])
     eta = col(-INF, INF, 0.0, False) if cvar_floor is not None else None
+    assert eta is not None
     u = ([col(0.0, INF, 0.0, False) for r in range(R)] if cvar_floor is not None else [])
 
     n = len(lo)
@@ -175,7 +177,6 @@ def build_master(opts: Mapping[str, SkuOptions], suppliers: Mapping[str, Supplie
 
 def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0.01,
                  input_hash: str = "") -> PlanResult:
-    import time
     h = model.highs
     h.setOptionValue("time_limit", float(time_limit))
     h.setOptionValue("mip_rel_gap", float(gap))

@@ -89,7 +89,7 @@ def sku_options(scn: ScenarioSet, key: str, econ: SkuEconomics, sup: SkuSupply,
     null = replace(Option.null(key, weeks, service_level=float(np.dot(w, dem <= ip))),
                    scenario_margin=np.zeros(scn.n_scenarios),
                    scenario_sold=np.zeros(scn.n_scenarios))
-    if perishable and shelf.sellable_window <= 0:
+    if shelf is not None and shelf.sellable_window <= 0:
         return SkuOptions(key, (null,), 0, ("void shelf life: W <= 0",))
 
     # Cap: the QF is used only for pruning, so its 21-level smoothing is harmless here.
@@ -99,7 +99,7 @@ def sku_options(scn: ScenarioSet, key: str, econ: SkuEconomics, sup: SkuSupply,
     if cap <= 0:
         return SkuOptions(key, (null,), 0, ("cap is zero: stock already covers the economic level",))
 
-    if perishable:
+    if shelf is not None:
         res = fefo_phi(scn.daily[:, i, :], scn.lead_days[:, i], shelf, cap, lots,
                        weights=w, allow_truncation=True)
         if not res.valid:   # pragma: no cover - unreachable: W<=0 returns above, truncation allowed
@@ -110,7 +110,7 @@ def sku_options(scn: ScenarioSet, key: str, econ: SkuEconomics, sup: SkuSupply,
         vc = value_curve_from_phi(p_sell[:cap], econ,
                                   unit_cost=econ.unit_cost * (1 - terms.tiers[-1].unit_discount))
         must = [vc.argmax_q()]
-        sold_of = lambda q: np.minimum(float(q), n_r)                      # noqa: E731
+        sold_of = lambda q: np.minimum(float(q), n_r)
         sl_dem = _window_demand(scn, i, shelf)
     else:
         k = np.arange(1, cap + 1)
@@ -121,7 +121,7 @@ def sku_options(scn: ScenarioSet, key: str, econ: SkuEconomics, sup: SkuSupply,
                                                                + econ.leftover_value
                                                                - econ.holding_cost
                                                                - econ.unit_cost)])))]
-        sold_of = lambda q: cum_sold[:, q - 1].astype(float)               # noqa: E731
+        sold_of = lambda q: cum_sold[:, q - 1].astype(float)
         sl_dem = dem
 
     gain = sell_gain(econ, perishable)

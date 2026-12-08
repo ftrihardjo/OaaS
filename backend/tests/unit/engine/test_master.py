@@ -11,9 +11,10 @@ import pytest
 from src.engine.ledger import baseline_receipts, build_ledger, CashLedger
 from src.engine.milp.duals import early_payment_premium, ledger_duals, payment_prices, reduced_costs
 from src.engine.milp.master import build_master, solve_master
-from src.engine.options import generate_options
-from src.engine.synth import make_merchant
+from src.engine.options import generate_options, reduced_cost
+from src.engine.synth import make_merchant, three_sku_two_supplier
 from src.engine.contracts import PlanStatus
+from dataclasses import replace
 
 pytestmark = pytest.mark.solver
 WEEKS = 4
@@ -53,8 +54,6 @@ def test_removing_the_supplier_link_admits_a_plan_below_mov():
     only the link changes nothing while tiers are enforced. MOV is set above total cash, so the
     tight model cannot use S1 at all while the loose model buys from it freely.
     """
-    from dataclasses import replace
-    from src.engine.synth import three_sku_two_supplier
     m = three_sku_two_supplier()
     scn = m.make_scenarios(n_scenarios=32)
     opts = generate_options(scn, m.economics, m.supply, m.suppliers, weeks=WEEKS,
@@ -107,7 +106,6 @@ def test_ledger_duals_give_a_non_increasing_price_of_cash():
 
 
 def test_reduced_costs_agree_with_the_option_helper():
-    from src.engine.options import reduced_cost
     m, scn, opts, led = _instance()
     model = build_master(opts, m.suppliers, led, scn.weights)
     big = payment_prices(ledger_duals(model))
@@ -117,7 +115,6 @@ def test_reduced_costs_agree_with_the_option_helper():
 
 def test_a_tighter_cash_ledger_cannot_raise_the_objective():
     m, scn, opts, led = _instance()
-    from src.engine.ledger import CashLedger
     tight = CashLedger(led.capacity * 0.5, led.receipts_q, led.payables_cum,
                        led.opening_cash, led.min_balance, led.kappa)
     a = solve_master(build_master(opts, m.suppliers, led, scn.weights))
