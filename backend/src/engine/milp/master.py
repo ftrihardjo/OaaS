@@ -60,7 +60,6 @@ def build_master(
     R = p_w.size
     h = highspy.Highs()
     h.setOptionValue("output_flag", False)
-    h.setOptionValue("threads", 1)  # reproducible tie-breaking
     h.changeObjectiveSense(highspy.ObjSense.kMaximize)
 
     lo: list[float] = []
