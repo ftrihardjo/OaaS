@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import highspy
 import numpy as np
 import pytest
-import highspy
 
 from src.engine.contracts import PlanStatus
 from src.engine.ledger import CashLedger, baseline_receipts, build_ledger
 from src.engine.milp.duals import early_payment_premium, ledger_duals, payment_prices, reduced_costs
-from src.engine.milp.master import build_master, solve_master, _no_incumbent_status
+from src.engine.milp.master import _no_incumbent_status, build_master, solve_master
 from src.engine.options import generate_options, reduced_cost
 from src.engine.synth import make_merchant, three_sku_two_supplier
 

@@ -94,7 +94,7 @@ def build_master(
     h.addVars(n, np.array(lo, dtype=float), np.array(up, dtype=float))
     allc = np.arange(n, dtype=np.int32)
     h.changeColsCost(n, allc, np.array(cost, dtype=float))
-    h.changeColsIntegrality(n, allc, np.asarray(kind, dtype=np.uint8))
+    h.changeColsIntegrality(n, allc, kind)
 
     nrow = 0
 
@@ -189,9 +189,10 @@ def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0
     run_status = h.run()
     elapsed = time.perf_counter() - t0
     if run_status != highspy.HighsStatus.kOk:
-        return PlanResult(
-            PlanStatus.ERROR, solver_seconds=elapsed, input_hash=input_hash, diagnostics=(f"HiGHS run() returned {run_status}",)
-        )
+        h.setOptionValue("output_flag", True)
+        h.run()                      # re-run verbosely: HiGHS prints why it refused the model
+        return PlanResult(PlanStatus.ERROR, solver_seconds=elapsed, input_hash=input_hash,
+                          diagnostics=(f"HiGHS run() returned {run_status}",))
     info = h.getInfo()
     status = h.getModelStatus()
     obj = float(h.getObjectiveValue())
