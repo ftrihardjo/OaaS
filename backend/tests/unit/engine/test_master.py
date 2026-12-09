@@ -10,11 +10,12 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+import highspy
 
 from src.engine.contracts import PlanStatus
 from src.engine.ledger import CashLedger, baseline_receipts, build_ledger
 from src.engine.milp.duals import early_payment_premium, ledger_duals, payment_prices, reduced_costs
-from src.engine.milp.master import build_master, solve_master
+from src.engine.milp.master import build_master, solve_master, _no_incumbent_status
 from src.engine.options import generate_options, reduced_cost
 from src.engine.synth import make_merchant, three_sku_two_supplier
 
@@ -172,3 +173,12 @@ def test_an_infeasible_ledger_is_reported_by_both_the_mip_and_the_relaxation():
     assert plan.status is PlanStatus.INFEASIBLE and not plan.chosen
     with pytest.raises(RuntimeError, match="no duals"):  # duals.py:31
         ledger_duals(model)
+
+
+@pytest.mark.parametrize("hs,expected", [
+    (highspy.HighsModelStatus.kInfeasible, PlanStatus.INFEASIBLE),
+    (highspy.HighsModelStatus.kTimeLimit, PlanStatus.TIMEOUT),
+    (highspy.HighsModelStatus.kNotset, PlanStatus.ERROR),
+])
+def test_no_incumbent_status_mapping(hs, expected):
+    assert _no_incumbent_status(hs) is expected

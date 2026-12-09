@@ -94,7 +94,7 @@ def build_master(
     h.addVars(n, np.array(lo, dtype=float), np.array(up, dtype=float))
     allc = np.arange(n, dtype=np.int32)
     h.changeColsCost(n, allc, np.array(cost, dtype=float))
-    h.changeColsIntegrality(n, allc, kind)
+    h.changeColsIntegrality(n, allc, np.asarray(kind, dtype=np.uint8))
 
     nrow = 0
 
@@ -206,7 +206,11 @@ def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0
         return PlanResult(
             st, solver_seconds=elapsed, input_hash=input_hash, diagnostics=(f"no incumbent; HiGHS status {status}",)
         )
-    chosen = {k: model.options[k][j] for (k, j), c in model.w.items() if sol.col_value[c] > 0.5}
+    col_value = sol.col_value
+    if col_value is None:
+        return PlanResult(PlanStatus.ERROR, solver_seconds=elapsed, input_hash=input_hash,
+                          diagnostics=("HiGHS returned no primal solution",))
+    chosen = {k: model.options[k][j] for (k, j), c in model.w.items() if col_value[c] > 0.5}
     proven = status == highspy.HighsModelStatus.kOptimal
     return PlanResult(
         PlanStatus.OPTIMAL if proven else PlanStatus.FEASIBLE,
@@ -216,3 +220,11 @@ def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0
         solver_seconds=elapsed,
         input_hash=input_hash,
     )
+
+
+def _no_incumbent_status(status: highspy.HighsModelStatus) -> PlanStatus:
+    if status == highspy.HighsModelStatus.kInfeasible:
+        return PlanStatus.INFEASIBLE
+    if status == highspy.HighsModelStatus.kTimeLimit:
+        return PlanStatus.TIMEOUT
+    return PlanStatus.ERROR

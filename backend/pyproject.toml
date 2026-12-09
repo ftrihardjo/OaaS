@@ -113,7 +113,7 @@ module = "sqladmin.*"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = "wtforms.*"
+module = ["wtforms", "wtforms.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
