@@ -122,7 +122,7 @@ class QuantileFunction:
 
     def sample(self, n: int, rng: np.random.Generator) -> np.ndarray:
         """Inverse-transform sampling."""
-        return self.ppf(rng.random(n))
+        return np.asarray(self.ppf(rng.random(n)), dtype=float)
 
     def fingerprint(self) -> str:
         h = hashlib.blake2b(digest_size=12)
@@ -133,7 +133,7 @@ class QuantileFunction:
 
     # ------------------------------------------------------------------ constructors
     @classmethod
-    def from_samples(cls, samples, levels=DEFAULT_LEVELS, weights=None, floor=0.0):
+    def from_samples(cls, samples, levels=DEFAULT_LEVELS, weights=None, floor=0.0) -> QuantileFunction:
         s = np.asarray(samples, dtype=float).ravel()
         lv = np.asarray(levels, dtype=float)
         if s.size == 0:

@@ -63,7 +63,7 @@ def _window_demand(scn: ScenarioSet, i: int, shelf: ShelfLifeSpec) -> np.ndarray
     cs = np.concatenate([np.zeros((d.shape[0], 1)), np.cumsum(d, axis=1)], axis=1)
     lo = np.clip(lead, 0, d.shape[1])
     hi = np.clip(lead + shelf.sellable_window, 0, d.shape[1])
-    return (np.take_along_axis(cs, hi[:, None], 1) - np.take_along_axis(cs, lo[:, None], 1))[:, 0]
+    return np.asarray((np.take_along_axis(cs, hi[:, None], 1) - np.take_along_axis(cs, lo[:, None], 1))[:, 0], dtype=float)
 
 
 def sku_options(
@@ -122,8 +122,10 @@ def sku_options(
         cap = min(cap, _round_up(max(float(sup.moq), float(np.dot(w, n_r))), sup.case_pack))
         vc = value_curve_from_phi(p_sell[:cap], econ, unit_cost=econ.unit_cost * (1 - terms.tiers[-1].unit_discount))
         must = [vc.argmax_q()]
+
         def _sold_of(q: int) -> np.ndarray:
-            return np.minimum(float(q), n_r)
+            return np.asarray(np.minimum(float(q), n_r), dtype=float)
+
         sold_of = _sold_of
         sl_dem = _window_demand(scn, i, shelf)
     else:
@@ -140,8 +142,10 @@ def sku_options(
                 )
             )
         ]
+
         def _sold_replenish(q: int) -> np.ndarray:
             return cum_sold[:, q - 1].astype(float)
+
         sold_of = _sold_replenish
         sl_dem = dem
 

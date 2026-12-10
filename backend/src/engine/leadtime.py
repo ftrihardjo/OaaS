@@ -151,7 +151,7 @@ class LeadTimeFit:
         return float(np.exp(self.eta) * self.cv)
 
     def ppf(self, u: ArrayLike) -> np.ndarray:
-        return self.shift + _dist(self.family, self.eta, self.zeta).ppf(np.asarray(u, dtype=float))
+        return np.asarray(self.shift + _dist(self.family, self.eta, self.zeta).ppf(np.asarray(u, dtype=float)), dtype=float)
 
     def quantile_function(self, levels: ArrayLike = LEAD_LEVELS) -> QuantileFunction:
         """Lead-time quantile function in days, for SupplierTerms.lead_time and scenarios.generate_scenarios()."""

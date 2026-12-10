@@ -131,11 +131,11 @@ class ValueCurve:
 
     def gross(self, q) -> np.ndarray:
         """Phi(q) for one quantity or an array of quantities."""
-        return self.gross_cum[self._quantities(q)]
+        return np.asarray(self.gross_cum[self._quantities(q)], dtype=float)
 
     def net(self, q) -> np.ndarray:
         """V(q) for one quantity or an array of quantities."""
-        return self.net_cum[self._quantities(q)]
+        return np.asarray(self.net_cum[self._quantities(q)], dtype=float)
 
     def profitable_cap(self) -> int:
         """Number of units with m(k) > 0 (valid because m is non-increasing)."""

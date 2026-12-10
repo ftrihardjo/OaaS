@@ -287,4 +287,3 @@ def test_a_zero_cap_yields_only_the_null_option():
     )
     assert len(so.options) == 1 and so.options[0].is_null and so.cap == 0
     assert any("cap is zero" in d for d in so.diagnostics)
-

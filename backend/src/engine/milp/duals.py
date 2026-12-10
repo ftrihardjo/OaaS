@@ -18,11 +18,11 @@ def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
     cols = np.array(model.binary_cols, dtype=np.int32)
     n = cols.size
     h.setOptionValue("time_limit", float(time_limit))
-    h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kContinuous] * n) 
+    h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kContinuous] * n)
     run_status = h.run()
     if run_status != highspy.HighsStatus.kOk:
         h.setOptionValue("output_flag", True)
-        h.run()                      # re-run verbosely: HiGHS prints why it refused the model
+        h.run()  # re-run verbosely: HiGHS prints why it refused the model
         raise RuntimeError(f"HiGHS run() returned {run_status}")
     sol = h.getSolution()
     raw = np.array([sol.row_dual[r] for r in model.ledger_rows], dtype=float) if sol.dual_valid else None
@@ -33,7 +33,7 @@ def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
         raise RuntimeError("non-finite ledger duals")
     if raw.sum() < 0:
         raw = -raw
-    return np.maximum(raw, 0.0)
+    return np.asarray(np.maximum(raw, 0.0), dtype=float)
 
 
 def payment_prices(lam: np.ndarray) -> np.ndarray:
