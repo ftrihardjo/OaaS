@@ -156,15 +156,15 @@ class ScenarioSet:
 
     @property
     def n_scenarios(self) -> int:
-        return self.daily.shape[0]
+        return int(self.daily.shape[0])
 
     @property
     def n_skus(self) -> int:
-        return self.daily.shape[1]
+        return int(self.daily.shape[1])
 
     @property
     def horizon(self) -> int:
-        return self.daily.shape[2]
+        return int(self.daily.shape[2])
 
     def index(self, key: str) -> int:
         return self.keys.index(key)

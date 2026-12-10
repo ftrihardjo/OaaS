@@ -1,4 +1,5 @@
 """Solver capability probe. Run on every lockfile change."""
+
 import highspy
 import numpy as np
 import pytest

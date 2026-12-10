@@ -38,7 +38,7 @@ def nb_daily_qf(mean: float, dispersion: float) -> QuantileFunction:
 def intermittent_qf(rate: float, extra_size_mean: float, seed: int, n: int = 20000) -> QuantileFunction:
     """Zero-inflated demand: with probability `rate` a sale of 1 + Poisson(extra_size_mean) units, else 0."""
     rng = np.random.default_rng(seed)
-    s = (rng.random(n) < rate) * (1 + rng.poisson(extra_size_mean, n))
+    s = np.asarray((rng.random(n) < rate) * (1 + rng.poisson(extra_size_mean, n)))
     return QuantileFunction.from_samples(s, DEFAULT_LEVELS)
 
 

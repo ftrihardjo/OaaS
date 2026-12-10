@@ -16,10 +16,7 @@ UNLIMITED = 1e12
 def reference(dem, lead, shelf, lots, q):
     """Scalar FEFO for ONE scenario. Returns per-lot (units sold, [(day, units), ...])."""
     W = shelf.sellable_window
-    book = [
-        dict(u=lot.units, a=lot.available_from, e=lot.available_from + lot.sellable_days, sales=[])
-        for lot in lots
-    ]
+    book = [dict(u=lot.units, a=lot.available_from, e=lot.available_from + lot.sellable_days, sales=[]) for lot in lots]
     book.append(dict(u=q, a=lead, e=lead + W, sales=[]))
     for d, x in enumerate(dem):
         x = float(x)

@@ -175,10 +175,13 @@ def test_an_infeasible_ledger_is_reported_by_both_the_mip_and_the_relaxation():
         ledger_duals(model)
 
 
-@pytest.mark.parametrize("hs,expected", [
-    (highspy.HighsModelStatus.kInfeasible, PlanStatus.INFEASIBLE),
-    (highspy.HighsModelStatus.kTimeLimit, PlanStatus.TIMEOUT),
-    (highspy.HighsModelStatus.kNotset, PlanStatus.ERROR),
-])
+@pytest.mark.parametrize(
+    "hs,expected",
+    [
+        (highspy.HighsModelStatus.kInfeasible, PlanStatus.INFEASIBLE),
+        (highspy.HighsModelStatus.kTimeLimit, PlanStatus.TIMEOUT),
+        (highspy.HighsModelStatus.kNotset, PlanStatus.ERROR),
+    ],
+)
 def test_no_incumbent_status_mapping(hs, expected):
     assert _no_incumbent_status(hs) is expected

@@ -93,7 +93,7 @@ def build_master(
     h.addVars(n, np.array(lo, dtype=float), np.array(up, dtype=float))
     allc = np.arange(n, dtype=np.int32)
     h.changeColsCost(n, allc, np.array(cost, dtype=float))
-    h.changeColsIntegrality(n, allc, kind)
+    h.changeColsIntegrality(n, allc, np.asarray(kind, dtype=np.uint8))
 
     nrow = 0
 
@@ -158,13 +158,19 @@ def build_master(
 
     if cvar_floor is not None:  # (9)
         for r in range(R):
-            terms = {w[k, j]: float(opts[k].options[j].scenario_margin[r]) for k in keys for j in range(len(opts[k].options))}
-            terms[u[r]] = 1.0
-            terms[eta] = -1.0
-            row(0.0, INF, terms)
-        terms = {u[r]: -float(p_w[r]) / (1.0 - cvar_alpha) for r in range(R)}
-        terms[eta] = 1.0
-        row(float(cvar_floor), INF, terms)
+            cvar_terms: dict[int, float] = {}
+            for k in keys:
+                for j in range(len(opts[k].options)):
+                    margin = opts[k].options[j].scenario_margin
+                    if margin is None:
+                        raise ValueError("CVaR requires scenario margins on every option")
+                    cvar_terms[w[k, j]] = float(margin[r])
+            cvar_terms[u[r]] = 1.0
+            cvar_terms[eta] = -1.0
+            row(0.0, INF, cvar_terms)
+        cvar_terms = {u[r]: -float(p_w[r]) / (1.0 - cvar_alpha) for r in range(R)}
+        cvar_terms[eta] = 1.0
+        row(float(cvar_floor), INF, cvar_terms)
 
     if sell_through_target is not None:  # (10)
         big_m = float(sum(so.cap for so in opts.values())) * sell_through_target + 1.0
@@ -172,6 +178,8 @@ def build_master(
             terms = {}
             for k in keys:
                 for j, o in enumerate(opts[k].options):
+                    if o.scenario_sold is None:
+                        raise ValueError("sell-through target requires scenario sales on every option")
                     terms[w[k, j]] = float(o.scenario_sold[r]) - sell_through_target * o.stock_units
             terms[chi[r]] = big_m
             row(0.0, INF, terms)
@@ -189,9 +197,10 @@ def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0
     elapsed = time.perf_counter() - t0
     if run_status != highspy.HighsStatus.kOk:
         h.setOptionValue("output_flag", True)
-        h.run()                      # re-run verbosely: HiGHS prints why it refused the model
-        return PlanResult(PlanStatus.ERROR, solver_seconds=elapsed, input_hash=input_hash,
-                          diagnostics=(f"HiGHS run() returned {run_status}",))
+        h.run()  # re-run verbosely: HiGHS prints why it refused the model
+        return PlanResult(
+            PlanStatus.ERROR, solver_seconds=elapsed, input_hash=input_hash, diagnostics=(f"HiGHS run() returned {run_status}",)
+        )
     info = h.getInfo()
     status = h.getModelStatus()
     obj = float(h.getObjectiveValue())
@@ -208,8 +217,9 @@ def solve_master(model: MasterModel, *, time_limit: float = 30.0, gap: float = 0
         )
     col_value = sol.col_value
     if col_value is None:
-        return PlanResult(PlanStatus.ERROR, solver_seconds=elapsed, input_hash=input_hash,
-                          diagnostics=("HiGHS returned no primal solution",))
+        return PlanResult(
+            PlanStatus.ERROR, solver_seconds=elapsed, input_hash=input_hash, diagnostics=("HiGHS returned no primal solution",)
+        )
     chosen = {k: model.options[k][j] for (k, j), c in model.w.items() if col_value[c] > 0.5}
     proven = status == highspy.HighsModelStatus.kOptimal
     return PlanResult(
