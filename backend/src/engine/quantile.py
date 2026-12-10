@@ -62,13 +62,22 @@ class QuantileFunction:
         if not np.isfinite(self.floor):
             raise ValueError("floor must be finite")
         v = np.maximum(np.sort(v), self.floor)  # rearrangement + floor
+        scale = max(1.0, float(np.max(np.abs(v))))
+        tol = 1e-12 * scale
+        v = _snap_ties(v, scale)  # collapse sub-tolerance interior ties FIRST (idempotent on values)
         s_lo = (v[1] - v[0]) / (lv[1] - lv[0])
         s_hi = (v[-1] - v[-2]) / (lv[-1] - lv[-2])
         a0 = max(self.floor, v[0] - s_lo * lv[0])  # value at u = 0
         a1 = v[-1] + s_hi * (1.0 - lv[-1])  # value at u = 1
-        kv = _snap_ties(np.concatenate([[a0], v, [a1]]), max(1.0, float(np.max(np.abs(v)))))
+        # Collapse anchors toward the interior only; never write back into v. Construction is then a
+        # fixed point: rebuilding from the stored (snapped) values reproduces the same knots exactly.
+        if v[0] - a0 < tol:
+            a0 = v[0]
+        if a1 - v[-1] < tol:
+            a1 = v[-1]
+        kv = np.concatenate([[a0], v, [a1]])
         object.__setattr__(self, "levels", lv)
-        object.__setattr__(self, "values", kv[1:-1])
+        object.__setattr__(self, "values", v)
         object.__setattr__(self, "knots_u", np.concatenate([[0.0], lv, [1.0]]))
         object.__setattr__(self, "knots_v", kv)
 

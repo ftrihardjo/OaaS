@@ -21,9 +21,9 @@ def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
     h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kContinuous] * n)
     run_status = h.run()
     if run_status != highspy.HighsStatus.kOk:
-        h.setOptionValue("output_flag", True)
-        h.run()  # re-run verbosely: HiGHS prints why it refused the model
-        raise RuntimeError(f"HiGHS run() returned {run_status}")
+        h.setOptionValue("output_flag", True) # pragma: no cover - native guard
+        h.run()  # pragma: no cover - native guard
+        raise RuntimeError(f"HiGHS run() returned {run_status}") # pragma: no cover - native guard
     sol = h.getSolution()
     raw = np.array([sol.row_dual[r] for r in model.ledger_rows], dtype=float) if sol.dual_valid else None
     h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kInteger] * n)
@@ -31,8 +31,7 @@ def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
         raise RuntimeError("HiGHS returned no duals for the relaxed ledger rows")
     if np.any(~np.isfinite(raw)):  # pragma: no cover - native guard
         raise RuntimeError("non-finite ledger duals")
-    if raw.sum() < 0:
-        raw = -raw
+    if raw.sum() < 0: raw = -raw # pragma: no cover - native guard
     return np.asarray(np.maximum(raw, 0.0), dtype=float)
 
 

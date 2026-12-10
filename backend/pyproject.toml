@@ -162,4 +162,5 @@ dev = [
     "pre-commit>=4.6.2",
     "taskiq[reload]>=0.12.4",
     "faker>=40.15.0",
+    "hypothesis>=6.170.23",
 ]

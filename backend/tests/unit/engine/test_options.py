@@ -287,3 +287,10 @@ def test_a_zero_cap_yields_only_the_null_option():
     )
     assert len(so.options) == 1 and so.options[0].is_null and so.cap == 0
     assert any("cap is zero" in d for d in so.diagnostics)
+
+
+# tests/unit/engine/test_options.py  (covers options.py 54->56, the cost==0 branch)
+def test_payment_cash_zero_cost_is_free():
+    from src.engine.options import _payment_cash
+    cash, beyond = _payment_cash(0.0, 0, 4)
+    assert np.all(cash == 0.0) and not beyond

@@ -189,3 +189,13 @@ def test_build_ledger_defaults_to_uniform_scenario_weights():
     b = build_ledger(m.cash, rec, np.full(scn.n_scenarios, 1.0 / scn.n_scenarios), 0.2)
     np.testing.assert_allclose(a.capacity, b.capacity)
     np.testing.assert_allclose(a.receipts_q, b.receipts_q)
+
+
+# tests/unit/engine/test_ledger.py  (covers ledger.py:80)
+def test_remaining_capacity_rejects_wrong_horizon():
+    from src.engine.contracts import CashInputs, Option
+    from src.engine.ledger import build_ledger, remaining_capacity
+    led = build_ledger(CashInputs(100.0, 0.0, np.zeros(2), np.zeros(2)))
+    bad = Option("K", qty=1, value=1.0, cash=np.zeros(3))  # 3 != ledger.weeks
+    with pytest.raises(ValueError, match="span the ledger horizon"):
+        remaining_capacity(led, [bad])

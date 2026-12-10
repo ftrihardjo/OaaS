@@ -185,3 +185,23 @@ def test_an_infeasible_ledger_is_reported_by_both_the_mip_and_the_relaxation():
 )
 def test_no_incumbent_status_mapping(hs, expected):
     assert _no_incumbent_status(hs) is expected
+
+
+# tests/unit/engine/test_master.py  (covers the CVaR / sell-through validation raises)
+def test_cvar_requires_scenario_margins():
+    from src.engine.contracts import CashInputs, Option
+    from src.engine.ledger import build_ledger
+    from src.engine.options import SkuOptions
+    opts = {"K": SkuOptions("K", (Option.null("K", 2), Option("K", qty=1, value=1.0, cash=np.zeros(2))), 1)}
+    led = build_ledger(CashInputs(100.0, 0.0, np.zeros(2), np.zeros(2)))
+    with pytest.raises(ValueError, match="CVaR requires scenario margins"):
+        build_master(opts, {}, led, np.array([1.0]), cvar_floor=0.0)
+
+def test_sell_through_requires_scenario_sales():
+    from src.engine.contracts import CashInputs, Option
+    from src.engine.ledger import build_ledger
+    from src.engine.options import SkuOptions
+    opts = {"K": SkuOptions("K", (Option.null("K", 2), Option("K", qty=1, value=1.0, cash=np.zeros(2))), 1)}
+    led = build_ledger(CashInputs(100.0, 0.0, np.zeros(2), np.zeros(2)))
+    with pytest.raises(ValueError, match="sell-through target requires scenario sales"):
+        build_master(opts, {}, led, np.array([1.0]), sell_through_target=0.9)

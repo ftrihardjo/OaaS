@@ -1,0 +1,72 @@
+{
+  "ablated900": {
+    "objective": 739.031875,
+    "qual_s1": 376.0
+  },
+  "early_payment": {
+    "lam": [
+      0.5,
+      0.0
+    ],
+    "objective": 170.0,
+    "x_cash_week": 1
+  },
+  "n_options": 471,
+  "tier500": {
+    "chosen": {
+      "A": {
+        "qty": 54,
+        "supplier": "S1",
+        "tier": 1
+      },
+      "B": {
+        "qty": 52,
+        "supplier": "S1",
+        "tier": 1
+      },
+      "C": {
+        "qty": 22,
+        "supplier": "S2",
+        "tier": 0
+      }
+    },
+    "lam": [
+      0.05876,
+      0.714289,
+      0.0,
+      0.0
+    ],
+    "lp_objective": 678.083878,
+    "objective": 677.539062,
+    "qual_s1": 740.0
+  },
+  "tier900": {
+    "chosen": {
+      "A": {
+        "qty": 0,
+        "supplier": null,
+        "tier": null
+      },
+      "B": {
+        "qty": 52,
+        "supplier": "S1",
+        "tier": 0
+      },
+      "C": {
+        "qty": 62,
+        "supplier": "S2",
+        "tier": 0
+      }
+    },
+    "lam": [
+      0.058761,
+      0.714289,
+      0.0,
+      0.0
+    ],
+    "lp_objective": 678.083788,
+    "objective": 615.226562,
+    "qual_s1": 416.0
+  },
+  "weeks": 4
+}

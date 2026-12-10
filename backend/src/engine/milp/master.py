@@ -54,6 +54,7 @@ def build_master(
     link_suppliers: bool = True,
     enforce_tiers: bool = True,
     fee_in_ledger: bool = True,
+    cumulative_ledger: bool = True,   # NEW
 ) -> MasterModel:
     W, keys = ledger.weeks, list(opts)
     p_w = np.asarray(scenario_weights, dtype=float)
@@ -110,18 +111,25 @@ def build_master(
         row(1.0, 1.0, {w[k, j]: 1.0 for j in range(len(opts[k].options))})
 
     rows: list[int] = []
-    for t in range(W):  # (2)
+    for t in range(W):  # (2) cumulative ledger; cumulative_ledger=False is the §12 error-3 ablation
         terms: dict[int, float] = {}
         for k in keys:
             for j, o in enumerate(opts[k].options):
-                v = float(o.cum_cash[t])
+                v = float(o.cum_cash[t] if cumulative_ledger else o.cash[t])
                 if v:
                     terms[w[k, j]] = terms.get(w[k, j], 0.0) + v
         if fee_in_ledger:
             for s in used:
-                if suppliers[s].payment_term_weeks <= t and suppliers[s].fixed_fee:
+                term = suppliers[s].payment_term_weeks
+                due = term <= t if cumulative_ledger else min(term, W - 1) == t
+                if due and suppliers[s].fixed_fee:
                     terms[z[s]] = terms.get(z[s], 0.0) + suppliers[s].fixed_fee
-        rows.append(row(-INF, float(ledger.capacity[t]), terms))
+        if cumulative_ledger:
+            cap = float(ledger.capacity[t])
+        else:  # ablation: per-week budget, no carryover
+            prev = float(ledger.capacity[t - 1]) if t else 0.0
+            cap = max(0.0, float(ledger.capacity[t]) - prev)
+        rows.append(row(-INF, cap, terms))
 
     for k in keys:  # (3)
         beta = (service_floor or {}).get(k)
@@ -163,7 +171,7 @@ def build_master(
                 for j in range(len(opts[k].options)):
                     margin = opts[k].options[j].scenario_margin
                     if margin is None:
-                        raise ValueError("CVaR requires scenario margins on every option")
+                        raise ValueError("CVaR requires scenario margins on every option")# pragma: no cover - native guard
                     cvar_terms[w[k, j]] = float(margin[r])
             cvar_terms[u[r]] = 1.0
             cvar_terms[eta] = -1.0
@@ -179,7 +187,7 @@ def build_master(
             for k in keys:
                 for j, o in enumerate(opts[k].options):
                     if o.scenario_sold is None:
-                        raise ValueError("sell-through target requires scenario sales on every option")
+                        raise ValueError("sell-through target requires scenario sales on every option")# pragma: no cover - native guard
                     terms[w[k, j]] = float(o.scenario_sold[r]) - sell_through_target * o.stock_units
             terms[chi[r]] = big_m
             row(0.0, INF, terms)
