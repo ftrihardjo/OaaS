@@ -15,9 +15,38 @@ import pytest
 from src.engine.contracts import PlanStatus
 from src.engine.ledger import CashLedger, baseline_receipts, build_ledger
 from src.engine.milp.duals import early_payment_premium, ledger_duals, payment_prices, reduced_costs
-from src.engine.milp.master import _no_incumbent_status, build_master, solve_master
+from src.engine.milp.master import _no_incumbent_status, build_master, solve_master, MasterModel
 from src.engine.options import generate_options, reduced_cost
 from src.engine.synth import make_merchant, three_sku_two_supplier
+import types
+
+def _stub_model(status, *, run_ok=True, value_valid=True, obj=1.0, col_value=None):
+    h = types.SimpleNamespace(
+        setOptionValue=lambda *a, **k: None,
+        run=lambda: highspy.HighsStatus.kOk if run_ok else highspy.HighsStatus.kError,
+        getInfo=lambda: types.SimpleNamespace(),
+        getModelStatus=lambda: status,
+        getObjectiveValue=lambda: obj,
+        getSolution=lambda: types.SimpleNamespace(value_valid=value_valid, col_value=col_value),
+    )
+    return MasterModel(highs=h, w={}, z={}, y={}, ledger_rows=(), options={}, weeks=1, binary_cols=())
+
+
+def test_solve_master_run_status_error():
+    assert solve_master(_stub_model(highspy.HighsModelStatus.kNotset, run_ok=False)).status is PlanStatus.ERROR
+
+
+@pytest.mark.parametrize("hs,expected", [
+    (highspy.HighsModelStatus.kTimeLimit, PlanStatus.TIMEOUT),
+    (highspy.HighsModelStatus.kNotset, PlanStatus.ERROR),
+])
+def test_solve_master_no_incumbent_mapping(hs, expected):
+    assert solve_master(_stub_model(hs, value_valid=False, obj=float("nan"))).status is expected
+
+
+def test_solve_master_no_primal_solution():
+    m = _stub_model(highspy.HighsModelStatus.kOptimal, value_valid=True, obj=1.0, col_value=None)
+    assert solve_master(m).status is PlanStatus.ERROR
 
 pytestmark = pytest.mark.solver
 WEEKS = 4

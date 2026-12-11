@@ -199,3 +199,9 @@ def test_remaining_capacity_rejects_wrong_horizon():
     bad = Option("K", qty=1, value=1.0, cash=np.zeros(3))  # 3 != ledger.weeks
     with pytest.raises(ValueError, match="span the ledger horizon"):
         remaining_capacity(led, [bad])
+
+
+def test_cumulative_receipt_quantiles_rejects_1d():
+    from src.engine.ledger import cumulative_receipt_quantiles
+    with pytest.raises(ValueError, match="2-D"):
+        cumulative_receipt_quantiles(np.zeros(4), np.full(4, 0.25), 0.2)

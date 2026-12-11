@@ -275,3 +275,17 @@ def test_no_message_result_maps_exitcode():
     from src.engine.milp.runner import _no_message_result
     assert _no_message_result(-9, "h", "v", 1.0).status is PlanStatus.MEMORY_CAP
     assert _no_message_result(1, "h", "v", 1.0).status is PlanStatus.ERROR
+
+
+def test_resolve_silent_death_maps_exitcode():
+    proc = types.SimpleNamespace(is_alive=lambda: False, exitcode=-9)
+    assert runner._resolve(proc, None, "h", "v", 1.0, 90.0, time.perf_counter()).status is PlanStatus.MEMORY_CAP
+    proc2 = types.SimpleNamespace(is_alive=lambda: False, exitcode=1)
+    assert runner._resolve(proc2, None, "h", "v", 1.0, 90.0, time.perf_counter()).status is PlanStatus.ERROR
+
+
+def test_resolve_fence_kills(monkeypatch):
+    monkeypatch.setattr(runner, "_terminate", lambda p: None)
+    proc = types.SimpleNamespace(is_alive=lambda: True)
+    got = runner._resolve(proc, None, "h", "v", 1.0, 90.0, time.perf_counter())
+    assert got.status is PlanStatus.KILLED

@@ -232,6 +232,20 @@ def _finish(proc: Any, msg: Any, h: str, model_version: str, wall: float) -> Pla
     return PlanResult(msg[1], input_hash=h, model_version=model_version, wall_seconds=wall, diagnostics=(msg[2],))
 
 
+def _resolve(proc: Any, msg: Any, h: str, model_version: str, wall: float, fence: float, t0: float) -> PlanResult:
+    """Message -> finish; None + alive -> KILLED; None + dead -> silent-exit mapping."""
+    if msg is not None:
+        return _finish(proc, msg, h, model_version, wall)
+    if proc.is_alive():
+        _terminate(proc)
+        return PlanResult(
+            PlanStatus.KILLED, input_hash=h, model_version=model_version,
+            wall_seconds=time.perf_counter() - t0,
+            diagnostics=(f"hard fence of {fence:.3f}s exceeded; child terminated",),
+        )
+    return _no_message_result(proc.exitcode, h, model_version, wall)
+
+
 def run_solve(
     opts: Mapping[str, SkuOptions],
     suppliers: Mapping[str, SupplierTerms],
@@ -273,15 +287,6 @@ def run_solve(
     try:
         msg = _await_message(proc, q, fence, t0)
         wall = time.perf_counter() - t0
-        if msg is None:
-            if proc.is_alive():
-                _terminate(proc)
-                return PlanResult(
-                    PlanStatus.KILLED, input_hash=h, model_version=model_version,
-                    wall_seconds=time.perf_counter() - t0,
-                    diagnostics=(f"hard fence of {fence:.3f}s exceeded; child terminated",),
-                )
-            return _no_message_result(proc.exitcode, h, model_version, wall)
-        return _finish(proc, msg, h, model_version, wall)
+        return _resolve(proc, msg, h, model_version, wall, fence, t0)
     finally:
         q.close()
