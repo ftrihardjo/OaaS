@@ -205,3 +205,14 @@ def test_repair_skips_a_worse_candidate_mid_loop():
     led = CashLedger(np.array([60.0]), np.zeros(1), np.zeros(1), 60.0, 0.0, 0.2)
     fixed, flag = repair(opts, led, {"A": chosen_o})
     assert flag and is_feasible(led, fixed.values()) and fixed["A"] is good
+
+
+def test_bisect_doubles_the_price_when_one_is_not_enough():
+    # value 1000 against 100 of cash and 10 of capacity: lambda must climb past 10 to price the
+    # order out, so the hi-doubling loop (hi *= 2) runs instead of breaking at hi = 1.
+    o = Option("K", qty=1, value=1000.0, cash=np.array([100.0, 0.0]))
+    opts = {"K": SkuOptions("K", (Option.null("K", 2), o), 1)}
+    led = CashLedger(np.array([10.0, 10.0]), np.zeros(2), np.zeros(2), 10.0, 0.0, 0.2)
+    res = price_cash(opts, led)
+    assert res.feasible and res.chosen["K"].is_null
+    assert res.lam[0] >= 10.0
