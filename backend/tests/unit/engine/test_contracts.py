@@ -298,3 +298,41 @@ def test_early_payment_rule_is_the_dual_difference(lam, data):
 def test_sku_supply_accepts_valid_pack_and_moq(case_pack, moq):
     s = SkuSupply("sku", "sup", moq=moq, case_pack=case_pack)
     assert (s.moq, s.case_pack) == (moq, case_pack)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda d, l, w: (d[0], l, w),                                   # 2-D daily
+        lambda d, l, w: (np.zeros((0, 2, 6), np.float32), np.zeros((0, 2), np.int32), np.zeros(0)),
+        lambda d, l, w: (np.zeros((4, 2, 0), np.float32), l, w),         # empty horizon
+        lambda d, l, w: (np.full((4, 2, 6), np.nan, np.float32), l, w),  # non-finite demand
+        lambda d, l, w: (np.full((4, 2, 6), -1.0, np.float32), l, w),    # negative demand
+        lambda d, l, w: (d, np.full((4, 2), -1, np.int32), w),           # negative lead
+        lambda d, l, w: (d, np.full((4, 2), 1.5), w),                    # fractional lead
+    ],
+)
+def test_scenario_set_rejects_invalid_arrays_before_the_optimizer(mutate):
+    daily = np.zeros((4, 2, 6), np.float32)
+    lead = np.zeros((4, 2), np.int32)
+    w = np.full(4, 0.25)
+    bad_daily, bad_lead, bad_w = mutate(daily, lead, w)
+    with pytest.raises(ValueError):
+        ScenarioSet(("a", "b"), bad_daily, bad_lead, bad_w)
+
+
+@NO_DEADLINE
+@given(st.integers(1, 8), st.integers(1, 4), st.integers(2, 12), st.integers(0, 2**31 - 1))
+def test_valid_scenarios_pass_and_corruption_fails_at_the_boundary(R, N, H, seed):
+    rng = np.random.default_rng(seed)
+    daily = rng.integers(0, 9, (R, N, H)).astype(np.float32)
+    lead = rng.integers(0, H, (R, N)).astype(np.int32)
+    w = rng.random(R)
+    w /= w.sum()
+    keys = tuple(f"k{i}" for i in range(N))
+    scn = ScenarioSet(keys, daily, lead, w, seed)  # valid: constructs cleanly
+    assert scn.n_scenarios == R and scn.daily.dtype == np.float32
+    poisoned = daily.copy()
+    poisoned[0, 0, 0] = -1.0
+    with pytest.raises(ValueError):
+        ScenarioSet(keys, poisoned, lead, w)  # invalid: fails here, never reaches the master

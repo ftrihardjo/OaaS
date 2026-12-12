@@ -151,11 +151,29 @@ class ScenarioSet:
     meta: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        R, N, _ = self.daily.shape
-        if self.lead_days.shape != (R, N) or self.weights.shape != (R,) or len(self.keys) != N:
+        daily = np.asarray(self.daily)
+        lead_days = np.asarray(self.lead_days)
+        weights = np.asarray(self.weights, dtype=float)
+        if daily.ndim != 3:
+            raise ValueError("daily must be a 3-D array (scenarios, skus, days)")
+        R, N, H = daily.shape
+        if R < 1 or N < 1 or H < 1:
+            raise ValueError("ScenarioSet needs at least one scenario, SKU and day")
+        if not np.all(np.isfinite(daily)):
+            raise ValueError("daily demand must be finite")
+        if np.any(daily < 0):
+            raise ValueError("daily demand must be non-negative")
+        if lead_days.shape != (R, N) or weights.shape != (R,) or len(self.keys) != N:
             raise ValueError("inconsistent ScenarioSet shapes")
-        if np.any(self.weights < 0) or not np.isclose(self.weights.sum(), 1.0):
+        if np.any(lead_days < 0):
+            raise ValueError("lead_days must be non-negative")
+        if np.any(lead_days != np.rint(lead_days)):
+            raise ValueError("lead_days must be whole days")
+        if np.any(weights < 0) or not np.isclose(weights.sum(), 1.0):
             raise ValueError("weights must be non-negative and sum to 1")
+        object.__setattr__(self, "daily", daily)
+        object.__setattr__(self, "lead_days", lead_days)
+        object.__setattr__(self, "weights", weights)
 
     @property
     def n_scenarios(self) -> int:
