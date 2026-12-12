@@ -36,7 +36,7 @@ A change that makes an invalid plan look better is a regression even when HiGHS 
 
 ## Current repository state
 
-The current `main` branch is based on commit `7eb488986d2789f4cb7388802d7c650abd597c0d`. The framework-independent numerical engine is implemented under `backend/src/engine`.
+The current `main` branch is based on commit `78714b071a9a8cddc8907a84b38a86e933e4db6b`. The framework-independent numerical engine is implemented under `backend/src/engine`.
 
 | Component | Current responsibility |
 | --- | --- |
@@ -133,8 +133,9 @@ Perishable policies should use a bounded cohort dynamic program or a tested poli
 
 **Goal:** connect the engine to merchant workflows without automatic execution.
 
-- Shopify read-only synchronization first;
-- Google Sheets import and export;
+- CSV-first canonical import and plan export;
+- Shopify read-only synchronization for pilot merchants that use Shopify as their commerce system;
+- Google Sheets import and export for supplier terms, cash budgets, overrides, mappings, and review;
 - Amazon Selling Partner API read-only synchronization;
 - CSV mappings for supplier terms and a review screen for rejected or ambiguous rows;
 - encrypted connector tokens, webhook verification, idempotent syncs, and tenant-scoped access;
@@ -142,6 +143,35 @@ Perishable policies should use a bounded cohort dynamic program or a tested poli
 - billing for direct customers through the selected payment provider.
 
 Approval remains explicit until outcome tracking is trustworthy. Write-back actions stay behind feature flags and require audit, rollback, and shadow-mode controls.
+
+## Shopify integration
+
+Shopify should be the commerce-system source of truth for merchants that use it. Google Sheets remains the human-managed surface for supplier terms, cash budgets, manual overrides, mappings, and review. OaaS remains authoritative for normalized snapshots, scenarios, plans, approvals, and audit history.
+
+The initial Shopify connector is read-only and should map the following data into the canonical contracts:
+
+| Shopify data | OaaS use |
+| --- | --- |
+| Products and variants | Product, SKU, barcode, unit, and status identity |
+| Locations | Inventory location and fulfillment context |
+| Inventory levels | On-hand and available inventory by SKU and location |
+| Orders and order lines | Historical demand and sales history |
+| Fulfillments | Fulfillment channel and operational timing |
+| Refunds and cancellations | Demand corrections and realized-margin inputs |
+| Selling prices | Revenue and margin inputs |
+| Inventory adjustments | Reconciliation and anomaly detection |
+
+New work should use the [GraphQL Admin API](https://shopify.dev/docs/api/admin-graphql). The REST Admin API is legacy, and Shopify requires new public apps to use GraphQL. The connector should use merchant-approved least-privilege scopes and offline access tokens for background synchronization.
+
+Historical imports should use pagination or bulk operations. Incremental synchronization should use `updated_at` filters where available. Requests should run through a tenant-scoped queue that observes GraphQL query cost, caches reusable data, and applies adaptive backoff when a shop approaches its throttle limit.
+
+Webhooks should trigger near-real-time synchronization for inventory, product, order, fulfillment, refund, cancellation, and uninstall events. Every delivery must pass HMAC verification and deduplication using the Shopify webhook ID. Webhooks are not an authoritative event log because delivery is not guaranteed or ordered. Periodic reconciliation jobs must compare Shopify with the latest OaaS snapshot and repair missed or out-of-order changes.
+
+The connector must retain the Shopify shop ID, Shopify global IDs, source timestamps, import cursor, run ID, raw event reference, normalization warnings, and deduplication key. SKU and variant ambiguity, multi-location inventory, returns, edits, and fulfillment-channel differences must produce reviewable data-quality states rather than silently changing a plan.
+
+Shopify write-back for inventory, prices, orders, or fulfillment operations stays out of the first release. OaaS should first measure recommendations against actual sales, refunds, stockouts, cash pressure, waste, and merchant overrides.
+
+References: [Shopify authentication](https://shopify.dev/docs/apps/build/authentication-authorization), [Shopify webhooks](https://shopify.dev/docs/apps/build/webhooks), [Shopify API limits](https://shopify.dev/docs/api/usage/limits), and [REST Admin API status](https://shopify.dev/docs/api/admin-rest/latest).
 
 ## Google Sheets integration
 
@@ -233,8 +263,9 @@ The thresholds should be set with pilot merchants before outcome measurement beg
 5. Build a CSV-first pilot import and plan export.
 6. Add planning-run persistence and the approval action queue.
 7. Run backtests and shadow-mode evaluation against merchant baselines.
-8. Add Google Sheets after the CSV workflow is stable.
-9. Add Amazon SP-API read-only synchronization after canonical marketplace contracts are stable.
+8. Add Shopify read-only synchronization after the CSV workflow and canonical contracts are stable.
+9. Add Google Sheets after the CSV workflow is stable, using it for supplier terms, budgets, overrides, mappings, and review.
+10. Add Amazon SP-API read-only synchronization after canonical marketplace contracts are stable.
 
 ## Development commands
 
