@@ -170,3 +170,15 @@ class SoftDeleteMixin(MappedAsDataclass):
         default=False,
         init=False,
     )
+
+
+class TenantMixin(MappedAsDataclass):
+    """Tenant scoping for domain tables. tenant_id is set by the service from the request context
+    (init=False, like the other mixins) and enforced by Postgres row-level security."""
+
+    tenant_id: Mapped[uuid_pkg.UUID] = mapped_column(
+        UUID,
+        nullable=False,
+        index=True,
+        init=False,
+    )

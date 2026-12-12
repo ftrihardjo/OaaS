@@ -1,6 +1,6 @@
 # ===================== Requirements Export Stage =====================
 # Export requirements from uv.lock for reproducible, secure builds
-FROM python:3.11-slim AS requirements-stage
+FROM python:3.13-slim AS requirements-stage
 
 WORKDIR /tmp
 
@@ -18,11 +18,11 @@ RUN uv export --package fastapi-boilerplate --no-dev --no-editable -o /tmp/req-f
     grep -vE "^\.(/backend)?$" /tmp/req-full.txt > requirements-prod.txt
 
 # Export dev requirements from lock file
-RUN uv export --package fastapi-boilerplate --extra dev --no-editable -o /tmp/req-dev-full.txt && \
+RUN uv export --package fastapi-boilerplate --dev --no-editable -o /tmp/req-dev-full.txt && \
     grep -vE "^\.(/backend)?$" /tmp/req-dev-full.txt > requirements-dev.txt
 
 # ===================== Production Base Stage =====================
-FROM python:3.11-slim AS base
+FROM python:3.13-slim AS base
 
 WORKDIR /app
 
