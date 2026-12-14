@@ -6,6 +6,7 @@ WORKDIR /tmp
 
 # Use official uv image with pinned version for reproducibility
 COPY --from=ghcr.io/astral-sh/uv:0.9.9 /uv /usr/local/bin/uv
+ENV UV_HTTP_TIMEOUT=300
 
 # Copy the workspace manifests and uv.lock for deterministic export
 COPY pyproject.toml uv.lock ./

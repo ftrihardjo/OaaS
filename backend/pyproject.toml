@@ -36,6 +36,7 @@ dependencies = [
     "pytest>=9.0.3",
     "scipy>=1.17.1",
     "numpy>=2.4.6",
+    "highspy>=1.16.0",
 ]
 
 [tool.setuptools.packages.find]
