@@ -29,6 +29,7 @@ WORKDIR /app
 
 # Install uv for fast, secure package installation
 COPY --from=ghcr.io/astral-sh/uv:0.9.9 /uv /usr/local/bin/uv
+ENV UV_HTTP_TIMEOUT=300
 
 # Copy and install production requirements with uv (fast + hash verification)
 COPY --from=requirements-stage /tmp/requirements-prod.txt .
