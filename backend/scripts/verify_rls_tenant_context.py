@@ -30,11 +30,11 @@ SKU_TABLE = "skus"
 async def transaction(engine: AsyncEngine) -> AsyncIterator[AsyncConnection]:
     """Yield a connection with one explicit transaction that always rolls back."""
     async with engine.connect() as connection:
-        tx = await connection.begin()
+        await connection.begin()
         try:
             yield connection
         finally:
-            await tx.rollback()
+            await connection.rollback()
 
 
 async def set_tenant(connection: AsyncConnection, tenant_id: UUID) -> None:
@@ -150,7 +150,10 @@ async def verify(database_url: str) -> None:
             setting = await connection_without_context.execute(
                 text("SELECT current_setting('app.tenant_id', true)")
             )
-            assert setting.scalar_one_or_none() is None
+            setting_value = setting.scalar_one_or_none()
+            assert setting_value in (None, ""), (
+                f"tenant context leaked through the pool: {setting_value!r}"
+            )
             try:
                 await count_visible(connection_without_context)
             except DBAPIError:
