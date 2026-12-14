@@ -13,8 +13,8 @@ from sqlalchemy.dialects import mysql
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'catalog_rls'
-down_revision: Union[str, Sequence[str], None] = "17b5484710dd"
+revision: str = "17b5484710dd"
+down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
