@@ -52,7 +52,9 @@ def cash_budget_from_import(row: CashBudgetImport, tenant_id: uuid_pkg.UUID, as_
     return budget
 
 
-def snapshot_from_import(row: InventorySnapshotImport, tenant_id: uuid_pkg.UUID, sku_id: int, location_id: int) -> InventorySnapshot:
+def snapshot_from_import(
+    row: InventorySnapshotImport, tenant_id: uuid_pkg.UUID, sku_id: int, location_id: int
+) -> InventorySnapshot:
     row.validate()
     snap = InventorySnapshot(
         sku_id=sku_id, location_id=location_id, as_of=date.fromisoformat(row.as_of),

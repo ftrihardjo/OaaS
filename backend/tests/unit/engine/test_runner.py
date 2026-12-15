@@ -18,6 +18,7 @@ from src.engine.milp.runner import (
     _await_message,
     _child_main,
     _finish,
+    _no_message_result,
     run_solve,
     snapshot_hash,
     solve_inline,
@@ -272,7 +273,6 @@ def test_finish_ok_and_err():
 
 # tests/unit/engine/test_runner.py  (covers runner.py:192-193, the silent-exit mapping + its ternary)
 def test_no_message_result_maps_exitcode():
-    from src.engine.milp.runner import _no_message_result
     assert _no_message_result(-9, "h", "v", 1.0).status is PlanStatus.MEMORY_CAP
     assert _no_message_result(1, "h", "v", 1.0).status is PlanStatus.ERROR
 

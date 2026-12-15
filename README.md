@@ -51,13 +51,13 @@ The current `main` branch contains the framework-independent numerical engine un
 | `milp/lagrangian.py` | Cash pricing, Lagrangian bounds, option choice, and repair helpers |
 | `milp/runner.py` | Stable snapshot hashing, inline solves, and subprocess-isolated solves with time and memory fences |
 | `censoring.py` | Stockout flags and conservative exclusion or imputation of censored sales |
-| `forecast.py` | Demand classification, naive baselines, pinball loss, coverage, and rolling-origin evaluation |
+| `forecast.py` | Demand classification, sparse-safe statistical baseline forecasts, reproducibility metadata, pinball loss, coverage, and rolling-origin evaluation |
 | `imports.py` | Pure canonical import contracts and explicit data-quality fallback states |
 | `synth.py` | Deterministic merchant fixtures for tests and examples |
 | `modules/ingest/csv_import.py` | CSV parsing into canonical contracts with rejected-row diagnostics and parser dispatch |
 | `modules/ingest/service.py` | Tenant-scoped inventory snapshot upserts for the nightly ingestion task |
 
-The current engine suite contains **462 tests** and reaches **100% coverage** for `src/engine` on the locked environment. The ingest boundary is covered by focused unit tests. The engine suite is pure and does not require a database, Redis, Docker, or a network connection.
+The current engine suite contains **466 tests** and reaches **100% coverage** for `src/engine` on the locked environment. The ingest boundary is covered by focused unit tests. The engine suite is pure and does not require a database, Redis, Docker, or a network connection.
 
 ## Numerical model decisions
 
@@ -103,7 +103,7 @@ Build the smallest complete workflow:
 - canonical imports for products, locations, inventory snapshots, open purchase orders, supplier terms, costs, and weekly cash budgets;
 - a nightly inventory snapshot and explicit stockout flags;
 - data-quality gates for history, cost, supplier, MOQ, case pack, and lead-time terms;
-- a statistical forecast baseline with a simple fallback for sparse data;
+- a statistical forecast baseline with an occurrence-rate fallback for intermittent and lumpy data. **Done:** `engine.forecast.baseline_forecast` records the method, fallback state, model version, and input hash;
 - persisted planning runs with input hash, model version, scenario metadata, solver status, objective, gap, and diagnostics;
 - a reviewable action queue with approve, edit, reject, and audit events;
 - CSV export of purchase orders and plan explanations.

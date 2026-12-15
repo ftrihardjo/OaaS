@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 from src.engine.contracts import PriceTier, ShelfLifeSpec, SkuEconomics, SkuSupply, SupplierTerms
 from src.engine.curves import build_value_curve
 from src.engine.fefo import fefo_phi
-from src.engine.options import generate_options, reduced_cost, sku_options
+from src.engine.options import _payment_cash, generate_options, reduced_cost, sku_options
 from src.engine.scenarios import protection_demand
 from src.engine.synth import lognormal_qf, make_merchant
 
@@ -291,6 +291,5 @@ def test_a_zero_cap_yields_only_the_null_option():
 
 # tests/unit/engine/test_options.py  (covers options.py 54->56, the cost==0 branch)
 def test_payment_cash_zero_cost_is_free():
-    from src.engine.options import _payment_cash
     cash, beyond = _payment_cash(0.0, 0, 4)
     assert np.all(cash == 0.0) and not beyond

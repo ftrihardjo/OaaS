@@ -3,15 +3,15 @@
 Revision ID: catalog_rls
 Revises: 17b5484710dd
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "catalog_rls"
-down_revision: Union[str, Sequence[str], None] = "17b5484710dd"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "17b5484710dd"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 TABLES = [
     "locations", "skus", "suppliers", "supplier_skus", "supplier_price_breaks",

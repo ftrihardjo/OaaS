@@ -193,8 +193,6 @@ def test_build_ledger_defaults_to_uniform_scenario_weights():
 
 # tests/unit/engine/test_ledger.py  (covers ledger.py:80)
 def test_remaining_capacity_rejects_wrong_horizon():
-    from src.engine.contracts import CashInputs, Option
-    from src.engine.ledger import build_ledger, remaining_capacity
     led = build_ledger(CashInputs(100.0, 0.0, np.zeros(2), np.zeros(2)))
     bad = Option("K", qty=1, value=1.0, cash=np.zeros(3))  # 3 != ledger.weeks
     with pytest.raises(ValueError, match="span the ledger horizon"):
@@ -202,6 +200,5 @@ def test_remaining_capacity_rejects_wrong_horizon():
 
 
 def test_cumulative_receipt_quantiles_rejects_1d():
-    from src.engine.ledger import cumulative_receipt_quantiles
     with pytest.raises(ValueError, match="2-D"):
         cumulative_receipt_quantiles(np.zeros(4), np.full(4, 0.25), 0.2)

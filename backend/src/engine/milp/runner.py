@@ -23,7 +23,7 @@ import queue
 import time
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -161,7 +161,7 @@ def _apply_memory_cap(mem_cap_mb: int | None) -> str | None:
     if mem_cap_mb is None or mem_cap_mb <= 0:
         return None
     try:
-        import resource
+        import resource  # noqa: PLC0415
     except ImportError:
         return "memory cap skipped: resource module unavailable on this platform"
     if not hasattr(resource, "RLIMIT_AS"):
@@ -228,7 +228,7 @@ def _finish(proc: Any, msg: Any, h: str, model_version: str, wall: float) -> Pla
     if proc.is_alive():  # pragma: no cover - the child puts its message as its last act
         _terminate(proc)
     if msg[0] == "ok":
-        return replace(msg[1], wall_seconds=wall)
+        return replace(cast(PlanResult, msg[1]), wall_seconds=wall)
     return PlanResult(msg[1], input_hash=h, model_version=model_version, wall_seconds=wall, diagnostics=(msg[2],))
 
 

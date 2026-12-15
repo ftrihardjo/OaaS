@@ -166,11 +166,11 @@ def price_cash(
     big = payment_prices(lam)
     chosen = choose_options(opts, big)
     repaired = False
-    if not is_feasible(ledger, chosen.values(), tol=tol):
+    if not is_feasible(ledger, list(chosen.values()), tol=tol):
         chosen, repaired = repair(opts, ledger, chosen)
     return LagrangianPrice(
         lam, big, chosen, lagrangian_bound(opts, capacity, lam),
-        is_feasible(ledger, chosen.values(), tol=1e-6), repaired, False, cumulative_spend(chosen, W),
+        is_feasible(ledger, list(chosen.values()), tol=1e-6), repaired, False, cumulative_spend(chosen, W),
     )
 
 

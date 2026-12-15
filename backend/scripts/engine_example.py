@@ -22,6 +22,7 @@ WEEKS = 4
 
 def main() -> None:
     m = three_sku_two_supplier()
+    assert m.cash is not None
     scn = m.make_scenarios(n_scenarios=64, seed=7)
     opts = generate_options(
         scn, m.economics, m.supply, m.suppliers, weeks=WEEKS,
@@ -41,6 +42,7 @@ def main() -> None:
 
     lam = plan.cash_duals
     big = plan.payment_prices
+    assert lam is not None and big is not None
     print(f"\nprice of cash  lambda_t={np.round(lam, 4)}  Lambda_tau={np.round(big, 4)}")
     print(f"cumulative cash capacity CC_t={np.round(led.capacity, 2)}\n")
 

@@ -2,9 +2,9 @@ import uuid
 
 import pytest
 
+import src.modules.catalog.models  # noqa: F401  (registers tables on Base.metadata)
 from src.engine.imports import CashBudgetImport, InventorySnapshotImport, SkuImport, SupplierTermsImport
 from src.infrastructure.database.session import Base
-import src.modules.catalog.models  # noqa: F401  (registers tables on Base.metadata)
 from src.modules.catalog.mapping import (
     cash_budget_from_import,
     sku_from_import,
@@ -45,7 +45,12 @@ def test_mapping_validates_and_sets_tenant():
     assert sup.code == "S1" and sup.tenant_id == TENANT
     link = supplier_sku_from_import(SupplierTermsImport("A", "S1", moq=12, case_pack=6), TENANT, 1, 2)
     assert link.moq == 12 and link.case_pack == 6 and link.tenant_id == TENANT
-    budget = cash_budget_from_import(CashBudgetImport(900.0, 0.0, (0.0, 100.0), (0.0, 0.0)), TENANT, __import__("datetime").date(2026, 12, 12), 2)
+    budget = cash_budget_from_import(
+        CashBudgetImport(900.0, 0.0, (0.0, 100.0), (0.0, 0.0)),
+        TENANT,
+        __import__("datetime").date(2026, 12, 12),
+        2,
+    )
     assert budget.inflows == [0.0, 100.0] and budget.tenant_id == TENANT
     snap = snapshot_from_import(InventorySnapshotImport("A", "L1", 30, "2026-12-12"), TENANT, 1, 2)
     assert snap.on_hand == 30 and snap.tenant_id == TENANT

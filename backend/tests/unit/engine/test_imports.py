@@ -1,6 +1,5 @@
 """Phase 1 import contracts and data-quality gates: explicit fallback states, never false precision."""
 
-import numpy as np
 import pytest
 
 from src.engine.imports import (

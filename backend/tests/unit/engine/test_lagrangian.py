@@ -11,7 +11,12 @@ from src.engine.contracts import Option
 from src.engine.ledger import CashLedger, baseline_receipts, build_ledger, is_feasible
 from src.engine.milp.duals import payment_prices
 from src.engine.milp.lagrangian import (
-    choose_options, cumulative_spend, early_discount_wins, lagrangian_bound, price_cash, repair,
+    choose_options,
+    cumulative_spend,
+    early_discount_wins,
+    lagrangian_bound,
+    price_cash,
+    repair,
 )
 from src.engine.milp.master import build_master, solve_master
 from src.engine.options import SkuOptions, generate_options, reduced_cost

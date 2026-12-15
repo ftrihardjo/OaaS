@@ -2,8 +2,15 @@ import numpy as np
 import pytest
 
 from src.engine.forecast import (
-    DemandClass, classify_demand, interval_coverage, naive_forecast,
-    pinball_loss, rolling_origin, seasonal_naive,
+    DemandClass,
+    baseline_forecast,
+    classify_demand,
+    evaluate_baseline,
+    interval_coverage,
+    naive_forecast,
+    pinball_loss,
+    rolling_origin,
+    seasonal_naive,
 )
 
 
@@ -70,6 +77,9 @@ def test_coverage_rejects_misaligned_shapes():
     with pytest.raises(ValueError):
         interval_coverage([1, 2], [0], [3, 4])
 
+    with pytest.raises(ValueError):
+        interval_coverage([1], [2], [1])
+
 
 @pytest.mark.parametrize("horizon", [0, -1])
 def test_naive_rejects_a_non_positive_horizon(horizon):
@@ -92,3 +102,45 @@ def test_rolling_origin_rejects_bad_parameters(horizon, min_train, step):
 def test_rolling_origin_rejects_a_forecast_of_the_wrong_length():
     with pytest.raises(ValueError):
         rolling_origin(np.arange(10.0), lambda train, h: np.zeros(h + 1), horizon=2, min_train=5)
+
+
+def test_rolling_origin_rejects_invalid_forecast_values():
+    with pytest.raises(ValueError, match="finite, non-negative"):
+        rolling_origin(np.arange(10.0), lambda train, h: np.full(h, -1.0), horizon=2, min_train=5)
+
+
+def test_baseline_uses_explicit_sparse_and_no_demand_fallbacks():
+    no_demand = baseline_forecast([0, 0, 0], 2)
+    np.testing.assert_array_equal(no_demand.point, [0, 0])
+    assert no_demand.method == "zero" and no_demand.fallback
+    assert no_demand.data_hash == baseline_forecast([0, 0, 0], 2).data_hash
+
+    sparse = baseline_forecast([0, 4, 0, 0], 2)
+    np.testing.assert_allclose(sparse.point, [1, 1])
+    assert sparse.method == "intermittent-rate" and sparse.fallback
+    assert np.all(sparse.lower >= 0) and np.all(sparse.lower <= sparse.upper)
+
+
+def test_baseline_routes_dense_history_to_seasonal_or_naive():
+    seasonal = baseline_forecast(list(range(1, 15)), 3, season=7, min_history=7)
+    np.testing.assert_array_equal(seasonal.point, [8, 9, 10])
+    assert seasonal.method == "seasonal-naive" and not seasonal.fallback
+
+    short = baseline_forecast([1, 2, 3], 2, season=7, min_history=14)
+    np.testing.assert_array_equal(short.point, [3, 3])
+    assert short.method == "naive" and short.fallback
+
+
+def test_baseline_rejects_invalid_configuration_and_evaluates_history():
+    for kwargs in ({"season": 0}, {"min_history": 0}, {"level": 1.0}):
+        with pytest.raises(ValueError):
+            baseline_forecast([1, 2, 3], 2, **kwargs)
+
+    evaluation = evaluate_baseline(np.arange(1.0, 13.0), horizon=2, min_train=5, step=2)
+    assert evaluation.n_origins == 3
+    assert evaluation.n_observations == 6
+    assert 0.0 <= evaluation.coverage <= 1.0
+    assert evaluation.model_version == "statistical-baseline-v1"
+
+    with pytest.raises(ValueError, match="complete rolling-origin"):
+        evaluate_baseline([1, 2, 3], horizon=2, min_train=3)

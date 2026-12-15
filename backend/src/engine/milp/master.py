@@ -187,7 +187,9 @@ def build_master(
             for k in keys:
                 for j, o in enumerate(opts[k].options):
                     if o.scenario_sold is None:
-                        raise ValueError("sell-through target requires scenario sales on every option")# pragma: no cover - native guard
+                        raise ValueError(
+                            "sell-through target requires scenario sales on every option"
+                        )  # pragma: no cover - native guard
                     terms[w[k, j]] = float(o.scenario_sold[r]) - sell_through_target * o.stock_units
             terms[chi[r]] = big_m
             row(0.0, INF, terms)

@@ -31,7 +31,8 @@ def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
         raise RuntimeError("HiGHS returned no duals for the relaxed ledger rows")
     if np.any(~np.isfinite(raw)):  # pragma: no cover - native guard
         raise RuntimeError("non-finite ledger duals")
-    if raw.sum() < 0: raw = -raw # pragma: no cover - native guard
+    if raw.sum() < 0:
+        raw = -raw  # pragma: no cover - native guard
     return np.asarray(np.maximum(raw, 0.0), dtype=float)
 
 

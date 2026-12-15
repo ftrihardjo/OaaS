@@ -6,19 +6,20 @@ feasible. Each ablation removes one row and asserts the bug it prevents actually
 
 from __future__ import annotations
 
+import types
 from dataclasses import replace
 
 import highspy
 import numpy as np
 import pytest
 
-from src.engine.contracts import PlanStatus
+from src.engine.contracts import CashInputs, Option, PlanStatus
 from src.engine.ledger import CashLedger, baseline_receipts, build_ledger
 from src.engine.milp.duals import early_payment_premium, ledger_duals, payment_prices, reduced_costs
-from src.engine.milp.master import _no_incumbent_status, build_master, solve_master, MasterModel
-from src.engine.options import generate_options, reduced_cost
+from src.engine.milp.master import MasterModel, _no_incumbent_status, build_master, solve_master
+from src.engine.options import SkuOptions, generate_options, reduced_cost
 from src.engine.synth import make_merchant, three_sku_two_supplier
-import types
+
 
 def _stub_model(status, *, run_ok=True, value_valid=True, obj=1.0, col_value=None):
     h = types.SimpleNamespace(
@@ -218,18 +219,12 @@ def test_no_incumbent_status_mapping(hs, expected):
 
 # tests/unit/engine/test_master.py  (covers the CVaR / sell-through validation raises)
 def test_cvar_requires_scenario_margins():
-    from src.engine.contracts import CashInputs, Option
-    from src.engine.ledger import build_ledger
-    from src.engine.options import SkuOptions
     opts = {"K": SkuOptions("K", (Option.null("K", 2), Option("K", qty=1, value=1.0, cash=np.zeros(2))), 1)}
     led = build_ledger(CashInputs(100.0, 0.0, np.zeros(2), np.zeros(2)))
     with pytest.raises(ValueError, match="CVaR requires scenario margins"):
         build_master(opts, {}, led, np.array([1.0]), cvar_floor=0.0)
 
 def test_sell_through_requires_scenario_sales():
-    from src.engine.contracts import CashInputs, Option
-    from src.engine.ledger import build_ledger
-    from src.engine.options import SkuOptions
     opts = {"K": SkuOptions("K", (Option.null("K", 2), Option("K", qty=1, value=1.0, cash=np.zeros(2))), 1)}
     led = build_ledger(CashInputs(100.0, 0.0, np.zeros(2), np.zeros(2)))
     with pytest.raises(ValueError, match="sell-through target requires scenario sales"):
