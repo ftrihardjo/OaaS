@@ -36,7 +36,7 @@ A change that makes an invalid plan look better is a regression even when HiGHS 
 
 ## Current repository state
 
-The current `main` branch is based on commit `78714b071a9a8cddc8907a84b38a86e933e4db6b`. The framework-independent numerical engine is implemented under `backend/src/engine`.
+The current `main` branch contains the framework-independent numerical engine under `backend/src/engine`, plus the first canonical CSV ingestion boundary under `backend/src/modules/ingest`.
 
 | Component | Current responsibility |
 | --- | --- |
@@ -50,9 +50,14 @@ The current `main` branch is based on commit `78714b071a9a8cddc8907a84b38a86e933
 | `milp/duals.py` | Ledger duals, suffix payment prices, and reduced costs |
 | `milp/lagrangian.py` | Cash pricing, Lagrangian bounds, option choice, and repair helpers |
 | `milp/runner.py` | Stable snapshot hashing, inline solves, and subprocess-isolated solves with time and memory fences |
+| `censoring.py` | Stockout flags and conservative exclusion or imputation of censored sales |
+| `forecast.py` | Demand classification, naive baselines, pinball loss, coverage, and rolling-origin evaluation |
+| `imports.py` | Pure canonical import contracts and explicit data-quality fallback states |
 | `synth.py` | Deterministic merchant fixtures for tests and examples |
+| `modules/ingest/csv_import.py` | CSV parsing into canonical contracts with rejected-row diagnostics and parser dispatch |
+| `modules/ingest/service.py` | Tenant-scoped inventory snapshot upserts for the nightly ingestion task |
 
-The current engine suite contains **388 tests** and reaches **100% coverage** for `src/engine` on the locked environment. The suite is pure and does not require a database, Redis, Docker, or a network connection.
+The current engine suite contains **462 tests** and reaches **100% coverage** for `src/engine` on the locked environment. The ingest boundary is covered by focused unit tests. The engine suite is pure and does not require a database, Redis, Docker, or a network connection.
 
 ## Numerical model decisions
 
@@ -85,7 +90,7 @@ Remaining work:
 - Add property-based tests proving malformed inputs fail before model construction.
 - Add a standalone end-to-end example that generates scenarios, options, a ledger, and a plan, then prints the decision explanation.
 - Add an engine-purity guard that fails if the numerical package imports FastAPI, SQLAlchemy, Redis, or provider SDKs.
-- Document and enforce the engine-only test command as a CI job.
+- Document and enforce the engine-only test command as a CI job. **Done:** `.github/workflows/tests.yml` enforces the 100% coverage gate.
 
 **Exit criteria:** invalid inputs fail with clear contract errors; the example runs from the locked `uv` environment; the engine suite remains independent of application services; and the test command remains at 100% engine coverage.
 
@@ -258,14 +263,13 @@ The thresholds should be set with pilot merchants before outcome measurement beg
 
 1. Harden `ScenarioSet` and related numerical contracts.
 2. Add the end-to-end engine example and the engine-purity test.
-3. Add the documented engine-only CI job.
-4. Define canonical import schemas and rejected-row contracts.
-5. Build a CSV-first pilot import and plan export.
-6. Add planning-run persistence and the approval action queue.
-7. Run backtests and shadow-mode evaluation against merchant baselines.
-8. Add Shopify read-only synchronization after the CSV workflow and canonical contracts are stable.
-9. Add Google Sheets after the CSV workflow is stable, using it for supplier terms, budgets, overrides, mappings, and review.
-10. Add Amazon SP-API read-only synchronization after canonical marketplace contracts are stable.
+3. Define canonical import schemas and rejected-row contracts. **In progress:** the CSV adapter validates headers, dates, booleans, numeric contracts, and extra fields while preserving row-level errors.
+4. Build a CSV-first pilot import and plan export with persisted import runs and rejected-row review.
+5. Add planning-run persistence and the approval action queue.
+6. Run backtests and shadow-mode evaluation against merchant baselines.
+7. Add Shopify read-only synchronization after the CSV workflow and canonical contracts are stable.
+8. Add Google Sheets after the CSV workflow is stable, using it for supplier terms, budgets, overrides, mappings, and review.
+9. Add Amazon SP-API read-only synchronization after canonical marketplace contracts are stable.
 
 ## Development commands
 
@@ -275,11 +279,25 @@ From the repository root:
 uv sync --all-packages --all-extras
 ```
 
+For a generated local Docker Compose deployment, run Compose from the repository root rather than
+from `backend/`:
+
+```bash
+docker compose up -d
+```
+
 Run the pure engine suite:
 
 ```bash
 cd backend
 uv run --no-sync pytest tests/unit/engine -q --cov=src/engine --cov-report=term-missing --cov-fail-under=100
+```
+
+Run the canonical import boundary tests:
+
+```bash
+cd backend
+uv run --no-sync pytest tests/unit/modules/ingest -q
 ```
 
 Run the full backend suite when database and service dependencies are available:

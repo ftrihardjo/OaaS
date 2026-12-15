@@ -6,6 +6,26 @@ permissions:
   contents: read
 
 jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Sync workspace
+        run: uv sync --all-packages --all-extras --locked --python 3.13
+
+      - name: Pure engine suite with coverage
+        run: cd backend && uv run --no-sync pytest tests/unit/engine -q --cov=src/engine --cov-report=term-missing --cov-fail-under=100
+
   tests:
     runs-on: ubuntu-latest
     steps:

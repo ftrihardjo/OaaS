@@ -34,11 +34,13 @@ backend/
 │   ├── create_first_superuser.py
 │   ├── create_first_tier.py
 │   ├── create_tables.py
+│   ├── engine_example.py     # Pure engine smoke test and decision explanation
 │   ├── prune_key_usage.py    # The usage prune, for a project with no worker to schedule it
 │   ├── revoke_scrypt_api_keys.py
 │   ├── seeders.py            # The seeders the selected features contribute
 │   ├── setup_initial_data.py
-│   └── unlock_account.py
+│   ├── unlock_account.py
+│   └── verify_rls_tenant_context.py # PostgreSQL tenant-context verification
 ├── src/                      # Application source (the three layers below)
 └── tests/                    # Test suite (unit + integration)
 ```
@@ -207,9 +209,11 @@ scripts/
 ├── create_tables.py          # Just the database tables
 ├── cleanup_api_key_json.py   # One-off repair for legacy API key rows
 ├── canonicalize_emails.py    # One-off repair for addresses stored with case or spaces
+├── engine_example.py          # Pure engine smoke test and decision explanation
 ├── unlock_account.py         # Clears the login lockout one account is held in
 ├── revoke_scrypt_api_keys.py # Names the API keys still stored as scrypt, revokes them on request
-└── prune_key_usage.py        # Deletes the API-key usage rows past KEY_USAGE_RETENTION_DAYS
+├── prune_key_usage.py        # Deletes the API-key usage rows past KEY_USAGE_RETENTION_DAYS
+└── verify_rls_tenant_context.py # Verifies transaction-local tenant context and RLS
 ```
 
 The most common entry point is `setup_initial_data` which calls all three.

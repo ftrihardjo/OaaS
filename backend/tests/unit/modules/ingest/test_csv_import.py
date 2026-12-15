@@ -1,5 +1,11 @@
 from src.modules.ingest.csv_import import (
-    parse_cash_budgets, parse_inventory, parse_open_pos, parse_skus, parse_supplier_terms,
+    ImportKind,
+    parse_cash_budgets,
+    parse_csv,
+    parse_inventory,
+    parse_open_pos,
+    parse_skus,
+    parse_supplier_terms,
 )
 
 
@@ -26,3 +32,24 @@ def test_open_pos_and_inventory():
     assert good[0].qty == 24 and good[0].due_week == 1
     good, _ = parse_inventory("sku,location,on_hand,as_of,stockout\nA,L1,0,2026-12-12,true\n")
     assert good[0].on_hand == 0 and good[0].stockout is True
+
+
+def test_csv_contract_reports_missing_headers_instead_of_silently_accepting_data():
+    good, bad = parse_skus("sku,location\nA,L1\n")
+    assert good == []
+    assert bad[0].line == 1 and "missing headers: price" in bad[0].message
+
+
+def test_csv_contract_rejects_invalid_boolean_and_date_values():
+    good, bad = parse_inventory("sku,location,on_hand,as_of,stockout\nA,L1,2,not-a-date,maybe\n")
+    assert good == []
+    assert len(bad) == 1
+    assert "Invalid isoformat string" in bad[0].message or "boolean" in bad[0].message
+
+
+def test_csv_contract_rejects_extra_columns_and_dispatches_by_kind():
+    good, bad = parse_csv(ImportKind.INVENTORY, "sku,location,on_hand,as_of\nA,L1,2,2026-12-12,extra\n")
+    assert good == [] and "more fields" in bad[0].message
+
+    good, bad = parse_csv("cash_budgets", "opening_cash\n100\n")
+    assert len(good) == 1 and bad == []
