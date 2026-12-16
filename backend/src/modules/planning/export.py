@@ -18,8 +18,16 @@ def purchase_order_csv(rows: Iterable[Mapping]) -> str:
         qty, spend = int(r["qty"]), float(r.get("spend", 0.0))
         weeks = ";".join(str(i) for i, c in enumerate(r.get("cash_by_week", ())) if float(c) > 0)
         tier = r.get("tier")
-        writer.writerow([
-            r["supplier"], r["sku"], r.get("location", ""), qty, "" if tier is None else tier,
-            f"{spend / qty:.4f}", f"{spend:.2f}", weeks,
-        ])
+        writer.writerow(
+            [
+                r["supplier"],
+                r["sku"],
+                r.get("location", ""),
+                qty,
+                "" if tier is None else tier,
+                f"{spend / qty:.4f}",
+                f"{spend:.2f}",
+                weeks,
+            ]
+        )
     return out.getvalue()

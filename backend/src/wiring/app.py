@@ -1,8 +1,4 @@
-"""The composition root: what the app mounts, starts and installs.
-
-Written by the generator in `tools/removal_drill.py`, which a test compares this file against:
-imports and literals only, so ruff, mypy and an IDE see exactly what is wired.
-"""
+"""The composition root: what the app mounts, starts and installs."""
 
 from collections.abc import Callable
 from typing import Any
@@ -21,6 +17,7 @@ from ..infrastructure.taskiq.lifecycle import lifecycle as taskiq_lifecycle
 from ..interfaces.admin.initialize import install as admin_install
 from ..modules.api_keys.install import install as api_keys_install
 from ..modules.api_keys.routes import router as api_keys_router
+from ..modules.planning.routes import router as planning_router
 from ..modules.rate_limit.routes import router as rate_limits_router
 from ..modules.rate_limit.routes import user_rate_limits_router
 from ..modules.role.routes import permissions_router, user_roles_router
@@ -38,6 +35,7 @@ ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(rate_limits_router, "/rate-limits", throttled=True),
     RouterMount(auth_router, "/auth", throttled=False),
     RouterMount(api_keys_router, "/api-keys", throttled=True),
+    RouterMount(planning_router, "", throttled=True),
     RouterMount(permissions_router, "/permissions", throttled=True),
     RouterMount(roles_router, "/roles", throttled=True),
 )

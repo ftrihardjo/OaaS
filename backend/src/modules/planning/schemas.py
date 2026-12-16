@@ -1,7 +1,9 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from ..common.schemas import EncodableText
 
 
 class PlanRunRead(BaseModel):
@@ -40,6 +42,8 @@ class PlanActionRead(BaseModel):
     qty: int
     supplier_code: str | None
     tier: int | None
+    moq: int
+    case_pack: int
     value: float
     cash_by_week: list[float]
     spend: float
@@ -76,8 +80,34 @@ class ForecastArtifactRead(BaseModel):
     backtest: dict
 
 
-class DecisionIn(BaseModel):
-    """Approve and reject preserve the solve; edit voids its optimality/feasibility claim."""
+class PlanCreateIn(EncodableText):
+    """Pilot execution inputs; catalog, inventory, supplier, and cash data are loaded from the tenant DB."""
+
+    as_of: date
+    location_code: str = Field(min_length=1, max_length=64)
+    demand_history: dict[str, list[float]] = Field(min_length=1)
+    horizon_weeks: int = Field(default=8, ge=1, le=26)
+    review_days: int = Field(default=7, ge=1, le=28)
+    scenario_seed: int = Field(default=0, ge=0)
+    n_scenarios: int = Field(default=32, ge=2, le=256)
+    max_points: int = Field(default=12, ge=2, le=64)
+    solver_time_limit_seconds: float = Field(default=30.0, gt=0, le=300)
+    solver_hard_timeout_seconds: float | None = Field(default=None, gt=0, le=600)
+
+    @model_validator(mode="after")
+    def _validate_history(self):
+        for sku, values in self.demand_history.items():
+            if not sku.strip():
+                raise ValueError("demand_history keys must be non-empty SKU codes")
+            if len(values) < 2:
+                raise ValueError(f"demand history for {sku!r} needs at least two observations")
+            if any(value < 0 for value in values):
+                raise ValueError(f"demand history for {sku!r} cannot be negative")
+        return self
+
+
+class DecisionIn(EncodableText):
+    """Approve and reject preserve the solve; edit voids the solve's optimality/feasibility claim."""
 
     decision: Literal["approve", "edit", "reject"]
     qty: int | None = None

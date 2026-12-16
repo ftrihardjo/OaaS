@@ -53,6 +53,8 @@ class PlanAction(Base, TenantMixin, TimestampMixin):
     service_level: Mapped[float] = mapped_column(RATIO, nullable=False)
     supplier_code: Mapped[str | None] = mapped_column(String(64), default=None)
     tier: Mapped[int | None] = mapped_column(Integer, default=None)
+    moq: Mapped[int] = mapped_column(Integer, default=0)
+    case_pack: Mapped[int] = mapped_column(Integer, default=1)
     cash_by_week: Mapped[list[float]] = mapped_column(JSON, default_factory=list)
     spend: Mapped[float] = mapped_column(MONEY, default=0.0)
     qual: Mapped[float] = mapped_column(MONEY, default=0.0)

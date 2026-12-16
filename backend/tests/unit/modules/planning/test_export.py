@@ -18,3 +18,19 @@ def test_export_skips_no_order_and_sorts_by_supplier():
 
 def test_export_of_nothing_is_just_the_header():
     assert purchase_order_csv([]) == ",".join(PO_COLUMNS) + "\n"
+
+
+def test_export_skips_proposed_actions_until_they_are_approved_or_edited():
+    rows = [
+        {"supplier": "S1", "sku": "PROPOSED", "qty": 12, "spend": 120.0, "review_state": "proposed"},
+        {"supplier": "S1", "sku": "APPROVED", "qty": 12, "spend": 120.0, "review_state": "approved"},
+        {"supplier": "S1", "sku": "EDITED", "qty": 6, "spend": 60.0, "review_state": "edited"},
+    ]
+
+    text = purchase_order_csv(
+        [row | {"is_no_order": row.get("review_state") not in {"approved", "edited"}} for row in rows]
+    )
+
+    assert "PROPOSED" not in text
+    assert "APPROVED" in text
+    assert "EDITED" in text

@@ -5,8 +5,9 @@ from __future__ import annotations
 import uuid as uuid_pkg
 from dataclasses import asdict
 from datetime import date
+from typing import cast
 
-from sqlalchemy import select
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .export import purchase_order_csv
@@ -18,12 +19,13 @@ async def persist_plan(
     tenant_id: uuid_pkg.UUID,
     *,
     as_of: date,
-    plan,                      # engine PlanResult
+    plan,  # engine PlanResult
     scenario_seed: int,
     scenario_fingerprint: str,
     ledger_capacity,
-    explanations: dict,        # (sku, location) -> ActionExplanation
-    forecasts: list[dict],     # one per SKU-location, keys matching ForecastArtifact
+    explanations: dict,  # (sku, location) -> ActionExplanation
+    forecasts: list[dict],  # one per SKU-location, keys matching ForecastArtifact
+    action_constraints: dict[tuple[str, str], tuple[int, int]] | None = None,
     beats_baseline: bool | None = None,
     baseline_note: str | None = None,
 ) -> PlanRun:
@@ -39,12 +41,21 @@ async def persist_plan(
         return existing  # same inputs + seed + model is the same plan
 
     run = PlanRun(
-        as_of=as_of, horizon_weeks=len(ledger_capacity), status=plan.status.value,
-        input_hash=plan.input_hash, model_version=plan.model_version,
-        scenario_seed=scenario_seed, scenario_fingerprint=scenario_fingerprint,
-        objective=plan.objective, best_bound=plan.best_bound, lp_objective=plan.lp_objective,
-        gap=plan.gap, solver_seconds=plan.solver_seconds, wall_seconds=plan.wall_seconds,
-        beats_baseline=beats_baseline, baseline_note=baseline_note,
+        as_of=as_of,
+        horizon_weeks=len(ledger_capacity),
+        status=plan.status.value,
+        input_hash=plan.input_hash,
+        model_version=plan.model_version,
+        scenario_seed=scenario_seed,
+        scenario_fingerprint=scenario_fingerprint,
+        objective=plan.objective,
+        best_bound=plan.best_bound,
+        lp_objective=plan.lp_objective,
+        gap=plan.gap,
+        solver_seconds=plan.solver_seconds,
+        wall_seconds=plan.wall_seconds,
+        beats_baseline=beats_baseline,
+        baseline_note=baseline_note,
         cash_duals=[] if plan.cash_duals is None else [float(x) for x in plan.cash_duals],
         payment_prices=[] if plan.payment_prices is None else [float(x) for x in plan.payment_prices],
         ledger_capacity=[float(x) for x in ledger_capacity],
@@ -56,14 +67,29 @@ async def persist_plan(
 
     for (sku, location), exp in explanations.items():
         option = plan.chosen[sku]
+        moq, case_pack = (action_constraints or {}).get((sku, location), (0, 1))
         action = PlanAction(
-            plan_run_id=run.id, sku_code=sku, location_code=location, kind=str(option.kind),
-            qty=int(option.qty), value=float(option.value), service_level=float(option.service_level),
-            supplier_code=option.supplier, tier=option.tier,
-            cash_by_week=[float(x) for x in option.cash], spend=float(option.spend),
-            qual=float(option.qual), vol=float(option.vol), expected_waste=float(option.expected_waste),
-            sell_through=exp.sell_through, reduced_cost=exp.reduced_cost,
-            is_no_order=exp.is_no_order, gate_state=exp.gate_state, explanation=asdict(exp),
+            plan_run_id=run.id,
+            sku_code=sku,
+            location_code=location,
+            kind=str(option.kind),
+            qty=int(option.qty),
+            value=float(option.value),
+            service_level=float(option.service_level),
+            supplier_code=option.supplier,
+            tier=option.tier,
+            moq=moq,
+            case_pack=case_pack,
+            cash_by_week=[float(x) for x in option.cash],
+            spend=float(option.spend),
+            qual=float(option.qual),
+            vol=float(option.vol),
+            expected_waste=float(option.expected_waste),
+            sell_through=exp.sell_through,
+            reduced_cost=exp.reduced_cost,
+            is_no_order=exp.is_no_order,
+            gate_state=exp.gate_state,
+            explanation=asdict(exp),
         )
         action.tenant_id = tenant_id
         session.add(action)
@@ -73,8 +99,9 @@ async def persist_plan(
         artifact.tenant_id = tenant_id
         session.add(artifact)
 
-    event = PlanAuditEvent(plan_run_id=run.id, event="created", actor="system",
-                           payload={"status": run.status, "actions": len(explanations)})
+    event = PlanAuditEvent(
+        plan_run_id=run.id, event="created", actor="system", payload={"status": run.status, "actions": len(explanations)}
+    )
     event.tenant_id = tenant_id
     session.add(event)
     await session.commit()
@@ -98,22 +125,21 @@ async def decide_action(
     tenant_id: uuid_pkg.UUID,
     action_id: int,
     *,
+    plan_run_id: int,
     decision: str,
     actor: str,
     qty: int | None = None,
     reason: str | None = None,
-    moq: int = 0,
-    case_pack: int = 1,
 ) -> PlanAction:
     row = await session.get(PlanAction, action_id)
-    if row is None or row.tenant_id != tenant_id:
+    if row is None or row.tenant_id != tenant_id or row.plan_run_id != plan_run_id:
         raise LookupError("action not found")
     if decision == "approve":
         row.review_state = "approved"
     elif decision == "edit":
         if qty is None:
             raise ValueError("an edit needs a quantity")
-        validate_edited_qty(qty, moq=moq, case_pack=case_pack)
+        validate_edited_qty(qty, moq=row.moq, case_pack=row.case_pack)
         row.review_state, row.edited_qty = "edited", qty
     elif decision == "reject":
         if not reason:
@@ -121,8 +147,9 @@ async def decide_action(
         row.review_state, row.rejection_reason = "rejected", reason
     else:
         raise ValueError("decision must be approve, edit or reject")
-    event = PlanAuditEvent(plan_run_id=row.plan_run_id, event=decision, actor=actor,
-                           action_id=row.id, payload={"qty": qty, "reason": reason})
+    event = PlanAuditEvent(
+        plan_run_id=row.plan_run_id, event=decision, actor=actor, action_id=row.id, payload={"qty": qty, "reason": reason}
+    )
     event.tenant_id = tenant_id
     session.add(event)
     await session.commit()
@@ -130,13 +157,77 @@ async def decide_action(
 
 
 async def export_plan(session: AsyncSession, tenant_id: uuid_pkg.UUID, plan_run_id: int) -> str:
-    rows = (await session.scalars(
-        select(PlanAction).where(PlanAction.tenant_id == tenant_id, PlanAction.plan_run_id == plan_run_id)
-    )).all()
-    return purchase_order_csv([
-        {"supplier": r.supplier_code, "sku": r.sku_code, "location": r.location_code,
-         "qty": r.edited_qty if r.edited_qty is not None else r.qty,
-         "tier": r.tier, "spend": r.spend, "cash_by_week": r.cash_by_week,
-         "is_no_order": r.is_no_order or r.review_state == "rejected"}
-        for r in rows
-    ])
+    rows = (
+        await session.scalars(
+            select(PlanAction).where(PlanAction.tenant_id == tenant_id, PlanAction.plan_run_id == plan_run_id)
+        )
+    ).all()
+    return purchase_order_csv(
+        [
+            {
+                "supplier": r.supplier_code,
+                "sku": r.sku_code,
+                "location": r.location_code,
+                "qty": r.edited_qty if r.edited_qty is not None else r.qty,
+                "tier": r.tier,
+                "spend": r.spend,
+                "cash_by_week": r.cash_by_week,
+                "is_no_order": r.is_no_order or r.review_state not in {"approved", "edited"},
+            }
+            for r in rows
+        ]
+    )
+
+
+async def list_runs(session: AsyncSession, tenant_id: uuid_pkg.UUID, *, offset: int, limit: int) -> list[PlanRun]:
+    result = await session.scalars(
+        select(PlanRun)
+        .where(PlanRun.tenant_id == tenant_id)
+        .order_by(desc(PlanRun.created_at), desc(PlanRun.id))
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(result)
+
+
+async def get_run(session: AsyncSession, tenant_id: uuid_pkg.UUID, plan_run_id: int) -> PlanRun | None:
+    return cast(
+        PlanRun | None,
+        await session.scalar(select(PlanRun).where(PlanRun.tenant_id == tenant_id, PlanRun.id == plan_run_id)),
+    )
+
+
+async def list_actions(
+    session: AsyncSession,
+    tenant_id: uuid_pkg.UUID,
+    plan_run_id: int,
+    *,
+    offset: int,
+    limit: int,
+) -> list[PlanAction]:
+    result = await session.scalars(
+        select(PlanAction)
+        .where(PlanAction.tenant_id == tenant_id, PlanAction.plan_run_id == plan_run_id)
+        .order_by(PlanAction.gate_state.desc(), PlanAction.review_state, PlanAction.sku_code)
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(result)
+
+
+async def list_forecasts(
+    session: AsyncSession,
+    tenant_id: uuid_pkg.UUID,
+    plan_run_id: int,
+    *,
+    offset: int,
+    limit: int,
+) -> list[ForecastArtifact]:
+    result = await session.scalars(
+        select(ForecastArtifact)
+        .where(ForecastArtifact.tenant_id == tenant_id, ForecastArtifact.plan_run_id == plan_run_id)
+        .order_by(ForecastArtifact.sku_code, ForecastArtifact.location_code)
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(result)

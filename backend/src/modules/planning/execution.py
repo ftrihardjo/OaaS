@@ -1,0 +1,307 @@
+"""Application adapter for executing a reviewable replenishment plan.
+
+The engine remains pure. This module is the narrow application boundary that loads canonical
+merchant inputs, converts them into engine contracts, runs the solver, and persists the result.
+Daily demand history is supplied by the pilot request until the sales-history integration lands.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date
+
+import numpy as np
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...engine.contracts import CashInputs, PriceTier, SkuEconomics, SkuSupply, SupplierTerms
+from ...engine.explain import explain_action
+from ...engine.forecast import ForecastResult, baseline_forecast
+from ...engine.ledger import build_ledger
+from ...engine.milp.runner import run_solve
+from ...engine.options import generate_options
+from ...engine.quantile import QuantileFunction
+from ...engine.scenarios import generate_scenarios
+from ...engine.synth import lognormal_qf
+from ..catalog.models import (
+    CashBudget,
+    InventorySnapshot,
+    Location,
+    Sku,
+    Supplier,
+    SupplierOrderTier,
+    SupplierSku,
+)
+from . import service
+from .models import PlanRun
+from .schemas import PlanCreateIn
+
+
+@dataclass(frozen=True)
+class _ExecutionInputs:
+    location_code: str
+    as_of: date
+    sku_codes: tuple[str, ...]
+    histories: Mapping[str, tuple[float, ...]]
+    economics: Mapping[str, SkuEconomics]
+    supply: Mapping[str, SkuSupply]
+    suppliers: Mapping[str, SupplierTerms]
+    forecasts: Mapping[str, ForecastResult]
+    action_constraints: Mapping[tuple[str, str], tuple[int, int]]
+    cash: CashInputs
+    horizon_weeks: int
+    review_days: int
+    scenario_seed: int
+    n_scenarios: int
+    max_points: int
+    solver_time_limit_seconds: float
+    solver_hard_timeout_seconds: float | None
+
+
+def _latest_inventory(rows: list[InventorySnapshot], sku_ids: Mapping[int, str]) -> dict[str, int]:
+    latest: dict[str, InventorySnapshot] = {}
+    for row in rows:
+        code = sku_ids[row.sku_id]
+        current = latest.get(code)
+        if current is None or row.as_of > current.as_of:
+            latest[code] = row
+    return {code: int(row.on_hand) for code, row in latest.items()}
+
+
+async def _load_inputs(session: AsyncSession, tenant_id, request: PlanCreateIn) -> _ExecutionInputs:
+    location = await session.scalar(
+        select(Location).where(Location.tenant_id == tenant_id, Location.code == request.location_code)
+    )
+    if location is None:
+        raise LookupError(f"location {request.location_code!r} was not found")
+
+    skus = list(
+        await session.scalars(
+            select(Sku).where(Sku.tenant_id == tenant_id, Sku.discontinued.is_(False)).order_by(Sku.code)
+        )
+    )
+    if not skus:
+        raise ValueError("the tenant has no active SKUs")
+
+    budget = await session.scalar(
+        select(CashBudget)
+        .where(CashBudget.tenant_id == tenant_id, CashBudget.as_of <= request.as_of)
+        .order_by(CashBudget.as_of.desc(), CashBudget.id.desc())
+    )
+    if budget is None:
+        raise LookupError("no cash budget exists on or before the requested as-of date")
+    if budget.horizon_weeks < request.horizon_weeks:
+        raise ValueError("requested horizon exceeds the latest cash budget horizon")
+
+    inventory_rows = list(
+        await session.scalars(
+            select(InventorySnapshot).where(
+                InventorySnapshot.tenant_id == tenant_id,
+                InventorySnapshot.location_id == location.id,
+                InventorySnapshot.as_of <= request.as_of,
+            )
+        )
+    )
+    sku_ids = {sku.id: sku.code for sku in skus}
+    inventory = _latest_inventory([row for row in inventory_rows if row.sku_id in sku_ids], sku_ids)
+
+    suppliers = {
+        supplier.id: supplier
+        for supplier in await session.scalars(select(Supplier).where(Supplier.tenant_id == tenant_id))
+    }
+    supplier_skus = list(
+        await session.scalars(select(SupplierSku).where(SupplierSku.tenant_id == tenant_id))
+    )
+    tiers = list(
+        await session.scalars(select(SupplierOrderTier).where(SupplierOrderTier.tenant_id == tenant_id))
+    )
+    tiers_by_supplier: dict[int, list[SupplierOrderTier]] = {}
+    for tier in tiers:
+        tiers_by_supplier.setdefault(tier.supplier_id, []).append(tier)
+
+    supply_rows: dict[str, SupplierSku] = {}
+    for assignment in supplier_skus:
+        code = sku_ids.get(assignment.sku_id)
+        if code is None or assignment.supplier_id not in suppliers:
+            continue
+        current: SupplierSku | None = supply_rows.get(code)
+        if current is None or assignment.is_primary:
+            supply_rows[code] = assignment
+
+    missing_history = [sku.code for sku in skus if sku.code not in request.demand_history]
+    if missing_history:
+        raise ValueError(f"demand_history is missing active SKUs: {', '.join(missing_history)}")
+
+    economics: dict[str, SkuEconomics] = {}
+    supply: dict[str, SkuSupply] = {}
+    supplier_terms: dict[str, SupplierTerms] = {}
+    forecasts: dict[str, ForecastResult] = {}
+    constraints: dict[tuple[str, str], tuple[int, int]] = {}
+
+    horizon_days = request.horizon_weeks * 7
+    for sku in skus:
+        code = sku.code
+        row: SupplierSku | None = supply_rows.get(code)
+        if row is None:
+            raise ValueError(f"SKU {code!r} has no supplier assignment")
+        supplier = suppliers[row.supplier_id]
+        unit_cost = row.unit_cost if row.unit_cost is not None else sku.unit_cost
+        if unit_cost is None or unit_cost <= 0:
+            raise ValueError(f"SKU {code!r} has no positive unit cost")
+        lead_days = row.stated_lead_time_days or supplier.stated_lead_time_days
+        if lead_days is None or lead_days <= 0:
+            raise ValueError(f"supplier {supplier.code!r} has no positive lead time")
+        tiers_for_supplier = sorted(tiers_by_supplier.get(supplier.id, []), key=lambda item: item.tier)
+        price_tiers = tuple(
+            [PriceTier(0.0, 0.0)]
+            + [PriceTier(float(item.min_qualifying), float(item.unit_discount)) for item in tiers_for_supplier]
+        )
+        supplier_terms[supplier.code] = SupplierTerms(
+            supplier=supplier.code,
+            mov=float(supplier.mov),
+            fixed_fee=float(supplier.fixed_fee),
+            payment_term_weeks=int(supplier.payment_term_weeks),
+            tiers=price_tiers,
+            lead_time=lognormal_qf(float(lead_days), max(1.0, float(lead_days) * 0.25)),
+        )
+        on_hand = inventory.get(code, 0)
+        economics[code] = SkuEconomics(
+            price=float(sku.price),
+            unit_cost=float(unit_cost),
+            leftover_value=float(sku.leftover_value),
+            holding_cost=float(sku.holding_cost),
+            lost_sale_penalty=float(sku.lost_sale_penalty),
+            disposal_cost=float(sku.disposal_cost),
+            inventory_position=float(on_hand),
+        )
+        supply[code] = SkuSupply(code, supplier.code, int(row.moq), int(row.case_pack))
+        constraints[(code, location.code)] = (int(row.moq), int(row.case_pack))
+        history = tuple(float(value) for value in request.demand_history[code])
+        forecasts[code] = baseline_forecast(history, horizon_days)
+
+    inflows = np.asarray(list(budget.inflows)[: request.horizon_weeks], dtype=float)
+    payables = np.asarray(list(budget.payables)[: request.horizon_weeks], dtype=float)
+    if len(inflows) != request.horizon_weeks or len(payables) != request.horizon_weeks:
+        raise ValueError("cash budget inflows and payables do not cover the requested horizon")
+
+    return _ExecutionInputs(
+        location_code=location.code,
+        as_of=request.as_of,
+        sku_codes=tuple(sku.code for sku in skus),
+        histories={code: tuple(float(value) for value in request.demand_history[code]) for code in request.demand_history},
+        economics=economics,
+        supply=supply,
+        suppliers=supplier_terms,
+        forecasts=forecasts,
+        action_constraints=constraints,
+        cash=CashInputs(float(budget.opening_cash), float(budget.min_balance), inflows, payables),
+        horizon_weeks=request.horizon_weeks,
+        review_days=request.review_days,
+        scenario_seed=request.scenario_seed,
+        n_scenarios=request.n_scenarios,
+        max_points=request.max_points,
+        solver_time_limit_seconds=request.solver_time_limit_seconds,
+        solver_hard_timeout_seconds=request.solver_hard_timeout_seconds,
+    )
+
+
+def _run_engine(inputs: _ExecutionInputs):
+    demand_qfs = [QuantileFunction.from_samples(inputs.histories[code]) for code in inputs.sku_codes]
+    supplier_of = [inputs.supply[code].supplier for code in inputs.sku_codes]
+    lead_qfs = {name: terms.require_lead_time() for name, terms in inputs.suppliers.items()}
+    horizon_days = inputs.horizon_weeks * 7
+    scenarios = generate_scenarios(
+        inputs.sku_codes,
+        demand_qfs,
+        supplier_of,
+        lead_qfs,
+        horizon=horizon_days,
+        n_scenarios=inputs.n_scenarios,
+        seed=inputs.scenario_seed,
+        review_days=inputs.review_days,
+    )
+    options = generate_options(
+        scenarios,
+        inputs.economics,
+        inputs.supply,
+        inputs.suppliers,
+        weeks=inputs.horizon_weeks,
+        review_days=inputs.review_days,
+        max_points=inputs.max_points,
+    )
+    ledger = build_ledger(inputs.cash)
+    plan = run_solve(
+        options,
+        inputs.suppliers,
+        ledger,
+        scenarios.weights,
+        time_limit=inputs.solver_time_limit_seconds,
+        hard_timeout_s=inputs.solver_hard_timeout_seconds,
+        scenario_seed=inputs.scenario_seed,
+    )
+    payment_prices = plan.payment_prices
+    explanations = {}
+    for code in inputs.sku_codes:
+        sku_options = options[code].options
+        selected = plan.chosen.get(code, sku_options[0])
+        selected_index = next((index for index, option in enumerate(sku_options) if option is selected), 0)
+        null = sku_options[0]
+        sell_through = None
+        if selected.stock_units > 0 and selected.scenario_sold is not None:
+            sell_through = float(np.dot(scenarios.weights, selected.scenario_sold) / selected.stock_units)
+        explanations[(code, inputs.location_code)] = explain_action(
+            selected,
+            null,
+            payment_prices=payment_prices,
+            reduced_cost=plan.reduced_costs.get((code, selected_index)),
+            sell_through=sell_through,
+            forecast_method=inputs.forecasts[code].method,
+            forecast_fallback="fallback" if inputs.forecasts[code].fallback else "none",
+            protection_demand=(
+                float(np.dot(scenarios.weights, selected.scenario_sold))
+                if selected.scenario_sold is not None
+                else None
+            ),
+            inventory_position=inputs.economics[code].inventory_position,
+        )
+    forecast_rows = []
+    for code in inputs.sku_codes:
+        forecast = inputs.forecasts[code]
+        forecast_rows.append(
+            {
+                "sku_code": code,
+                "location_code": inputs.location_code,
+                "history_periods": len(inputs.histories[code]),
+                "horizon_weeks": inputs.horizon_weeks,
+                "method": forecast.method,
+                "fallback_state": "fallback" if forecast.fallback else "none",
+                "data_hash": forecast.data_hash,
+                "model_version": forecast.model_version,
+                "values": [float(np.sum(forecast.point[index : index + 7])) for index in range(0, len(forecast.point), 7)],
+                "lower": [float(np.sum(forecast.lower[index : index + 7])) for index in range(0, len(forecast.lower), 7)],
+                "upper": [float(np.sum(forecast.upper[index : index + 7])) for index in range(0, len(forecast.upper), 7)],
+                "interval_level": 0.9,
+                "backtest": {},
+            }
+        )
+    return plan, scenarios, ledger, explanations, forecast_rows
+
+
+async def execute_plan(session: AsyncSession, tenant_id, request: PlanCreateIn) -> PlanRun:
+    inputs = await _load_inputs(session, tenant_id, request)
+    plan, scenarios, ledger, explanations, forecast_rows = await asyncio.to_thread(_run_engine, inputs)
+    return await service.persist_plan(
+        session,
+        tenant_id,
+        as_of=inputs.as_of,
+        plan=plan,
+        scenario_seed=inputs.scenario_seed,
+        scenario_fingerprint=scenarios.fingerprint(),
+        ledger_capacity=ledger.capacity,
+        explanations=explanations,
+        forecasts=forecast_rows,
+        action_constraints=dict(inputs.action_constraints),
+        baseline_note="Baseline forecast uses the stored pilot demand history; no historical plan comparison is available yet.",
+    )

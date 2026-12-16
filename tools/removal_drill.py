@@ -136,6 +136,15 @@ FEATURES: dict[str, Feature] = {
             "backend/tests/unit/infrastructure/cache",
         ),
     ),
+    "planning": Feature(
+        paths=(
+            "backend/src/modules/planning",
+            "backend/src/engine/explain.py",
+            "backend/tests/unit/modules/planning",
+            "backend/tests/unit/engine/test_explain.py",
+            "backend/migrations/versions/68390aa060e2_plan_runs_actions_forecast_artifacts_.py",
+        ),
+    ),
     "taskiq": Feature(
         paths=(
             "backend/src/infrastructure/taskiq",
@@ -153,6 +162,7 @@ FEATURES: dict[str, Feature] = {
 REQUIRES = {
     "rbac": ("accounts",),
     "ratelimit": ("accounts",),
+    "planning": ("accounts",),
     "tiers": ("accounts",),
     "tier_limits": ("tiers", "ratelimit"),
     "api_keys": ("accounts",),
@@ -309,6 +319,9 @@ def _wiring_app(chosen: set[str]) -> str:
         imports.append("from ..modules.api_keys.routes import router as api_keys_router")
         collection_mounts.append('RouterMount(api_keys_router, "/api-keys", throttled=True)')
         installers.append("api_keys_install")
+    if "planning" in chosen:
+        imports.append("from ..modules.planning.routes import router as planning_router")
+        collection_mounts.append('RouterMount(planning_router, "", throttled=True)')
     if "rbac" in chosen:
         imports.append("from ..modules.role.routes import permissions_router, user_roles_router")
         imports.append("from ..modules.role.routes import router as roles_router")
@@ -439,7 +452,11 @@ def _wiring_tables(chosen: set[str]) -> str:
     """The modules outside ``src/modules`` whose tables belong on ``Base.metadata``."""
     docstring = '"""Modules outside ``src/modules`` that declare tables on ``Base.metadata``."""\n\n'
     modules = ['"src.infrastructure.auth.store"'] if "accounts" in chosen else []
+    if "planning" in chosen:
+        modules.append('"src.modules.planning.models"')
     listed = f"({modules[0]},)" if modules else "()"
+    if len(modules) > 1:
+        listed = "(" + ", ".join(modules) + ",)"
 
     return f"{docstring}TABLE_MODULES: tuple[str, ...] = {listed}\n"
 

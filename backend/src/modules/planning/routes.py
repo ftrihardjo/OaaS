@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse
 from fastcrud import PaginatedListResponse, compute_offset, paginated_response
@@ -7,9 +9,40 @@ from ...infrastructure.dependencies import AsyncSessionDep
 from ..common.pagination import ItemsPerPageDep, PageDep
 from . import service
 from .dependencies import TenantIdDep
-from .schemas import DecisionIn, ForecastArtifactRead, PlanActionRead, PlanRunRead
+from .execution import execute_plan
+from .schemas import DecisionIn, ForecastArtifactRead, PlanActionRead, PlanCreateIn, PlanRunRead
 
 router = APIRouter(prefix="/plans", tags=["Plans"])
+
+
+@router.post(
+    "",
+    response_model=PlanRunRead,
+    status_code=201,
+    summary="Execute a weekly replenishment plan",
+    description=(
+        "Loads tenant-scoped catalog, supplier, inventory and cash inputs, combines them with "
+        "the supplied pilot demand history, runs the forecast/scenario/MILP pipeline, and "
+        "persists a proposed review queue. No purchase order is created or sent."
+    ),
+    responses={
+        404: {"description": "Location or cash budget not found"},
+        422: {"description": "Canonical planning inputs are incomplete or invalid"},
+    },
+)
+async def create_plan(
+    values: PlanCreateIn,
+    db: AsyncSessionDep,
+    _: CurrentUserDep,
+    tenant_id: TenantIdDep,
+) -> dict:
+    try:
+        run = await execute_plan(db, tenant_id, values)
+        return cast(dict[str, Any], run)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get(
@@ -25,10 +58,8 @@ async def list_plan_runs(
     page: PageDep = 1,
     items_per_page: ItemsPerPageDep = 10,
 ) -> dict:
-    runs = await service.list_runs(
-        db, tenant_id, offset=compute_offset(page, items_per_page), limit=items_per_page
-    )
-    return paginated_response(crud_data=runs, page=page, items_per_page=items_per_page)
+    runs = await service.list_runs(db, tenant_id, offset=compute_offset(page, items_per_page), limit=items_per_page)
+    return paginated_response(crud_data=cast(Any, runs), page=page, items_per_page=items_per_page)
 
 
 @router.get(
@@ -46,7 +77,7 @@ async def get_plan_run(
     run = await service.get_run(db, tenant_id, plan_run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Plan run not found")
-    return run
+    return cast(dict[str, Any], run)
 
 
 @router.get(
@@ -72,7 +103,7 @@ async def list_plan_actions(
     actions = await service.list_actions(
         db, tenant_id, plan_run_id, offset=compute_offset(page, items_per_page), limit=items_per_page
     )
-    return paginated_response(crud_data=actions, page=page, items_per_page=items_per_page)
+    return paginated_response(crud_data=cast(Any, actions), page=page, items_per_page=items_per_page)
 
 
 @router.get(
@@ -97,7 +128,7 @@ async def list_plan_forecasts(
     forecasts = await service.list_forecasts(
         db, tenant_id, plan_run_id, offset=compute_offset(page, items_per_page), limit=items_per_page
     )
-    return paginated_response(crud_data=forecasts, page=page, items_per_page=items_per_page)
+    return paginated_response(crud_data=cast(Any, forecasts), page=page, items_per_page=items_per_page)
 
 
 @router.post(
@@ -118,7 +149,7 @@ async def decide_plan_action(
     tenant_id: TenantIdDep,
 ) -> dict:
     try:
-        return await service.decide_action(
+        return cast(dict[str, Any], await service.decide_action(
             db,
             tenant_id,
             action_id,
@@ -127,7 +158,7 @@ async def decide_plan_action(
             actor=str(getattr(principal, "id", "user")),
             qty=values.qty,
             reason=values.reason,
-        )
+        ))
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
