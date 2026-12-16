@@ -81,6 +81,14 @@ def generate_scenarios(
 
     Memory is 4*R*N*H bytes (float32): generate per tenant/batch, then reduce_scenarios() before the MILP."""
     N = len(sku_keys)
+    if N < 1:
+        raise ValueError("at least one SKU is required")
+    if not isinstance(n_scenarios, (int, np.integer)) or n_scenarios < 1:
+        raise ValueError("n_scenarios must be a positive integer")
+    if horizon < 1:
+        raise ValueError("horizon must be positive")
+    if review_days < 0 or min_lead_days < 0:
+        raise ValueError("review_days and min_lead_days must be non-negative")
     if not (len(demand_qfs) == N == len(supplier_of)):
         raise ValueError("sku_keys, demand_qfs and supplier_of must have equal length")
     if rho_global < 0 or rho_sku < 0 or rho_global + rho_sku >= 1 or not 0 <= rho_lead <= 1:

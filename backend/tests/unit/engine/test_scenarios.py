@@ -692,11 +692,18 @@ def test_invalid_inputs_raise(p):
         call(p, antithetic=True, sampler="mc", n=7)
 
 
-def test_zero_scenarios_current_behavior():
-    """Documents a missing guard: weights use 1/R, so n=0 raises ZeroDivisionError.
-    Recommend adding `if n_scenarios < 1: raise ValueError(...)` and flipping this test."""
-    with pytest.raises(ZeroDivisionError):
+def test_invalid_scenario_dimensions_fail_before_sampling():
+    """Invalid numerical dimensions must fail before RNG or array allocation."""
+    with pytest.raises(ValueError, match="n_scenarios must be a positive integer"):
         gen(["a"], ["S0"], [inc_qf([1, 2, 3])], n=0)
+    with pytest.raises(ValueError, match="n_scenarios must be a positive integer"):
+        gen(["a"], ["S0"], [inc_qf([1, 2, 3])], n=-1)
+    with pytest.raises(ValueError, match="at least one SKU is required"):
+        gen([], [], [], n=4)
+    with pytest.raises(ValueError, match="horizon must be positive"):
+        gen(["a"], ["S0"], [inc_qf([1, 2, 3])], n=4, horizon=0)
+    with pytest.raises(ValueError, match="review_days and min_lead_days"):
+        gen(["a"], ["S0"], [inc_qf([1, 2, 3])], n=4, review=-1)
 
 
 # --------------------------------------------------------------------------- 8. sampler internals
