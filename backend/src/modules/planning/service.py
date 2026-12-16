@@ -1,0 +1,142 @@
+"""Persist a solved plan, review it, and export it. Idempotent on (inputs, seed, model version)."""
+
+from __future__ import annotations
+
+import uuid as uuid_pkg
+from dataclasses import asdict
+from datetime import date
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .export import purchase_order_csv
+from .models import ForecastArtifact, PlanAction, PlanAuditEvent, PlanRun
+
+
+async def persist_plan(
+    session: AsyncSession,
+    tenant_id: uuid_pkg.UUID,
+    *,
+    as_of: date,
+    plan,                      # engine PlanResult
+    scenario_seed: int,
+    scenario_fingerprint: str,
+    ledger_capacity,
+    explanations: dict,        # (sku, location) -> ActionExplanation
+    forecasts: list[dict],     # one per SKU-location, keys matching ForecastArtifact
+    beats_baseline: bool | None = None,
+    baseline_note: str | None = None,
+) -> PlanRun:
+    existing = await session.scalar(
+        select(PlanRun).where(
+            PlanRun.tenant_id == tenant_id,
+            PlanRun.input_hash == plan.input_hash,
+            PlanRun.scenario_seed == scenario_seed,
+            PlanRun.model_version == plan.model_version,
+        )
+    )
+    if existing is not None:
+        return existing  # same inputs + seed + model is the same plan
+
+    run = PlanRun(
+        as_of=as_of, horizon_weeks=len(ledger_capacity), status=plan.status.value,
+        input_hash=plan.input_hash, model_version=plan.model_version,
+        scenario_seed=scenario_seed, scenario_fingerprint=scenario_fingerprint,
+        objective=plan.objective, best_bound=plan.best_bound, lp_objective=plan.lp_objective,
+        gap=plan.gap, solver_seconds=plan.solver_seconds, wall_seconds=plan.wall_seconds,
+        beats_baseline=beats_baseline, baseline_note=baseline_note,
+        cash_duals=[] if plan.cash_duals is None else [float(x) for x in plan.cash_duals],
+        payment_prices=[] if plan.payment_prices is None else [float(x) for x in plan.payment_prices],
+        ledger_capacity=[float(x) for x in ledger_capacity],
+        diagnostics=list(plan.diagnostics),
+    )
+    run.tenant_id = tenant_id
+    session.add(run)
+    await session.flush()
+
+    for (sku, location), exp in explanations.items():
+        option = plan.chosen[sku]
+        action = PlanAction(
+            plan_run_id=run.id, sku_code=sku, location_code=location, kind=str(option.kind),
+            qty=int(option.qty), value=float(option.value), service_level=float(option.service_level),
+            supplier_code=option.supplier, tier=option.tier,
+            cash_by_week=[float(x) for x in option.cash], spend=float(option.spend),
+            qual=float(option.qual), vol=float(option.vol), expected_waste=float(option.expected_waste),
+            sell_through=exp.sell_through, reduced_cost=exp.reduced_cost,
+            is_no_order=exp.is_no_order, gate_state=exp.gate_state, explanation=asdict(exp),
+        )
+        action.tenant_id = tenant_id
+        session.add(action)
+
+    for f in forecasts:
+        artifact = ForecastArtifact(plan_run_id=run.id, **f)
+        artifact.tenant_id = tenant_id
+        session.add(artifact)
+
+    event = PlanAuditEvent(plan_run_id=run.id, event="created", actor="system",
+                           payload={"status": run.status, "actions": len(explanations)})
+    event.tenant_id = tenant_id
+    session.add(event)
+    await session.commit()
+    return run
+
+
+def validate_edited_qty(qty: int, *, moq: int, case_pack: int) -> None:
+    """An edit must still be a legal order. It also voids the solve's optimality/feasibility claim."""
+    if qty < 0:
+        raise ValueError("quantity must be non-negative")
+    if qty == 0:
+        return
+    if case_pack < 1 or qty % case_pack:
+        raise ValueError("quantity must be a whole number of case packs")
+    if qty < moq:
+        raise ValueError("quantity is below the supplier MOQ")
+
+
+async def decide_action(
+    session: AsyncSession,
+    tenant_id: uuid_pkg.UUID,
+    action_id: int,
+    *,
+    decision: str,
+    actor: str,
+    qty: int | None = None,
+    reason: str | None = None,
+    moq: int = 0,
+    case_pack: int = 1,
+) -> PlanAction:
+    row = await session.get(PlanAction, action_id)
+    if row is None or row.tenant_id != tenant_id:
+        raise LookupError("action not found")
+    if decision == "approve":
+        row.review_state = "approved"
+    elif decision == "edit":
+        if qty is None:
+            raise ValueError("an edit needs a quantity")
+        validate_edited_qty(qty, moq=moq, case_pack=case_pack)
+        row.review_state, row.edited_qty = "edited", qty
+    elif decision == "reject":
+        if not reason:
+            raise ValueError("a rejection needs a reason")
+        row.review_state, row.rejection_reason = "rejected", reason
+    else:
+        raise ValueError("decision must be approve, edit or reject")
+    event = PlanAuditEvent(plan_run_id=row.plan_run_id, event=decision, actor=actor,
+                           action_id=row.id, payload={"qty": qty, "reason": reason})
+    event.tenant_id = tenant_id
+    session.add(event)
+    await session.commit()
+    return row
+
+
+async def export_plan(session: AsyncSession, tenant_id: uuid_pkg.UUID, plan_run_id: int) -> str:
+    rows = (await session.scalars(
+        select(PlanAction).where(PlanAction.tenant_id == tenant_id, PlanAction.plan_run_id == plan_run_id)
+    )).all()
+    return purchase_order_csv([
+        {"supplier": r.supplier_code, "sku": r.sku_code, "location": r.location_code,
+         "qty": r.edited_qty if r.edited_qty is not None else r.qty,
+         "tier": r.tier, "spend": r.spend, "cash_by_week": r.cash_by_week,
+         "is_no_order": r.is_no_order or r.review_state == "rejected"}
+        for r in rows
+    ])
