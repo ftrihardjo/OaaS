@@ -75,3 +75,20 @@ async def rejected_rows(
         }
         for row in rows
     ]
+
+
+@router.post("/{run_id}/apply", summary="Apply a staged import to normalized tables")
+async def apply_import(
+    run_id: int,
+    db: AsyncSessionDep,
+    _: CurrentUserDep,
+    tenant_id: TenantIdDep,
+) -> dict[str, Any]:
+    try:
+        run = await import_service.apply_import_run(db, tenant_id, run_id)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except (ValueError, TypeError) as error:
+        await db.rollback()
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return _run_payload(run)
