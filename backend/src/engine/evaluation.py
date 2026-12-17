@@ -34,7 +34,13 @@ class EvaluationConfig:
 
 @dataclass(frozen=True)
 class ForecastMetrics:
-    """Aggregated metrics for one model and one SKU-location series."""
+    """Aggregated metrics for one model and one SKU-location series.
+
+    Every float metric except `level` is an arithmetic mean over the same aligned
+    observations; the counts are additive. That is what lets `evaluate_dataset`
+    aggregate from per-series metrics without keeping the raw arrays. A non-linear
+    metric (a loss quantile, CVaR, a max) does not have this property.
+    """
 
     model_name: str
     pinball: float
@@ -188,12 +194,14 @@ def evaluate_dataset(
         for (sku_code, location_code), values in sorted(series.items()):
             metrics = evaluate_series(values, forecast, config, model_name=model_name)
             rows.append(SeriesEvaluation(sku_code, location_code, input_hash, metrics))
-            # Re-evaluate is deliberately avoided in production service by using the
-            # persisted per-series metrics; aggregate metrics are calculated below.
-            # The aggregate is a weighted mean of the same aligned observations, so
-            # collect counts and metrics through an explicit weighted accumulator.
             n_origins += metrics.n_origins
-        # Aggregate metric fields from per-series metrics without inventing raw data.
+        # The aggregate is exact, not an approximation: pinball, coverage, mae and bias are all
+        # arithmetic means over the same aligned observations, so weighting each series' mean by
+        # its observation count reproduces the pooled mean. A non-linear metric (a loss quantile,
+        # CVaR, a max) does NOT have this property and must be computed from pooled observations.
+        # test_weighted_mean_of_means_equals_the_pooled_mean_for_every_mean_field enforces this
+        # for every mean-like field, and derives that set from the dataclass so a new metric is
+        # checked automatically.
         model_rows = [row.metrics for row in rows if row.metrics.model_name == model_name]
         total = sum(row.n_observations for row in model_rows)
         aggregate.append(

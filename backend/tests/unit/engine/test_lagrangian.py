@@ -221,3 +221,16 @@ def test_bisect_doubles_the_price_when_one_is_not_enough():
     res = price_cash(opts, led)
     assert res.feasible and res.chosen["K"].is_null
     assert res.lam[0] >= 10.0
+
+
+def test_repair_cannot_cycle_between_two_equal_value_options():
+    """Week 0 forbids the early-payment option, week 1 forbids the late one, and both are worth 1.0.
+    A value-only score swaps them for ever; repair must reduce total shortfall instead."""
+    early = Option("K", qty=1, value=1.0, cash=np.array([1.0, 0.0]))
+    late = Option("K", qty=2, value=1.0, cash=np.array([0.0, 2.0]))
+    opts = {"K": SkuOptions("K", (Option.null("K", 2), early, late), 2)}
+    led = CashLedger(np.array([0.0, 1.0]), np.zeros(2), np.zeros(2), 0.0, 0.0, 0.2)
+    for start in (early, late):
+        fixed, flag = repair(opts, led, {"K": start})
+        assert flag and is_feasible(led, fixed.values())
+        assert fixed["K"].is_null

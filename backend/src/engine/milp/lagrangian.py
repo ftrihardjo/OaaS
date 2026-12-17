@@ -105,34 +105,44 @@ def _bisect_week(
     lam[t] = hi
 
 
+def _total_violation(ledger: CashLedger, chosen: Mapping[str, Option]) -> float:
+    """Sum of the positive shortfalls across all weeks. Repair must strictly decrease this."""
+    left = ledger.capacity - cumulative_spend(chosen, ledger.weeks)
+    return float(np.sum(np.maximum(-left, 0.0)))
+
+
 def repair(
     opts: Mapping[str, SkuOptions], ledger: CashLedger, chosen: dict[str, Option], *, max_steps: int = 1000
 ) -> tuple[dict[str, Option], bool]:
-    """Greedy downgrade to ledger feasibility: least value lost per dollar freed at the worst week.
+    """Greedy downgrade to feasibility, priced by value lost per unit of shortfall relieved.
 
-    A heuristic incumbent, not a proof: MOV/tier coupling is still the master's job. With CC >= 0 the
-    null option is always a feasible fallback, so this terminates feasible on any sane instance.
+    A candidate is accepted only when it strictly reduces the TOTAL shortfall across every week.
+    Scoring on value alone lets two equal-value options that each break a different week swap for
+    ever; the monotone potential makes that impossible and bounds the work by the option count.
+    With CC >= 0 the null option always relieves the worst week, so this terminates feasible.
     """
     chosen = dict(chosen)
     repaired = False
-    for _ in range(max_steps): # pragma: no branch   (repair)
+    for _ in range(max_steps):  # pragma: no branch
         left = ledger.capacity - cumulative_spend(chosen, ledger.weeks)
-        t = int(np.argmin(left))
-        if left[t] >= -1e-9:
+        if np.all(left >= -1e-9):
             break
+        current = float(np.sum(np.maximum(-left, 0.0)))
+        t = int(np.argmin(left))
         best: tuple[float, str, Option] | None = None
         for k, cur in chosen.items():
-            cur_cc = float(cur.cum_cash[t])
-            if cur_cc <= 0.0:
+            if float(cur.cum_cash[t]) <= 0.0:
                 continue
             for alt in opts[k].options:
-                freed = cur_cc - float(alt.cum_cash[t])
-                if freed <= 1e-12:
+                if alt is cur:
                     continue
-                score = (cur.value - alt.value) / freed
+                trial = _total_violation(ledger, {**chosen, k: alt})
+                if trial >= current - 1e-12:
+                    continue  # never accept a non-improving swap: no cycles
+                score = max(0.0, cur.value - alt.value) / (current - trial)
                 if best is None or score < best[0]:
                     best = (score, k, alt)
-        if best is None:  # pragma: no cover - violation > 0 with CC >= 0 always leaves a downgrade
+        if best is None:  # pragma: no cover - CC >= 0 always leaves an improving downgrade
             break
         chosen[best[1]] = best[2]
         repaired = True

@@ -4,12 +4,17 @@ import pytest
 
 from src.engine.imports import (
     CashBudgetImport,
+    DemandHistoryImport,
     Fallback,
     GateState,
     InventorySnapshotImport,
     OpenPoImport,
     SkuImport,
     SupplierTermsImport,
+    LocationImport,
+    SupplierPriceBreakImport,
+    SupplierOrderTierImport,
+    DemandHistoryImport,
     gate_sku,
 )
 
@@ -53,6 +58,11 @@ def test_hard_blockers_take_precedence_over_short_history():
         CashBudgetImport(900.0, 0.0, (0.0, 100.0), (0.0, 0.0)),
         OpenPoImport("A", "S1", 24, 6.0, 1),
         InventorySnapshotImport("A", "L1", 30, "2026-12-12"),
+        LocationImport("L1", "Main warehouse"),
+        LocationImport("L2", "Store", kind="store", parent_code="L1"),
+        SupplierPriceBreakImport("A", "S1", 48, 11.0),
+        SupplierOrderTierImport("S1", 1, 500.0, 0.06),
+        DemandHistoryImport("A", "L1", "2026-12-12", 3.0),
     ],
 )
 def test_valid_import_rows_pass(row):
@@ -83,6 +93,20 @@ def test_valid_import_rows_pass(row):
         OpenPoImport("A", "S1", 24, 6.0, -1),
         InventorySnapshotImport("A", "L1", -1, "2026-12-12"),
         InventorySnapshotImport("A", "L1", 30, ""),
+        LocationImport("", "Main"),
+        LocationImport("L1", ""),
+        LocationImport("L1", "Main", kind=""),
+        LocationImport("L1", "Main", parent_code=""),      # the optional-parent branch
+        SupplierPriceBreakImport("", "S1", 48, 11.0),
+        SupplierPriceBreakImport("A", "S1", 0, 11.0),      # min_qty < 1
+        SupplierPriceBreakImport("A", "S1", 48, 0.0),      # non-positive cost
+        SupplierOrderTierImport("", 1, 500.0),
+        SupplierOrderTierImport("S1", -1, 500.0),          # tier < 0
+        SupplierOrderTierImport("S1", 1, -1.0),            # min_qualifying
+        SupplierOrderTierImport("S1", 1, 500.0, -0.1),     # unit_discount
+        DemandHistoryImport("", "L1", "2026-12-12", 3.0),
+        DemandHistoryImport("A", "L1", "12/12/2026", 3.0), # the except / re-raise path
+        DemandHistoryImport("A", "L1", "2026-12-12", -1.0),
     ],
 )
 def test_invalid_import_rows_raise(row):
