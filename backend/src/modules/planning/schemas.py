@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..common.schemas import EncodableText
 
@@ -110,8 +110,8 @@ class DecisionIn(EncodableText):
     """Approve and reject preserve the solve; edit voids the solve's optimality/feasibility claim."""
 
     decision: Literal["approve", "edit", "reject"]
-    qty: int | None = None
-    reason: str | None = None
+    qty: int | None = Field(default=None, ge=0)
+    reason: str | None = Field(default=None, max_length=512)
 
     @model_validator(mode="after")
     def _check(self):
@@ -120,3 +120,33 @@ class DecisionIn(EncodableText):
         if self.decision == "reject" and not (self.reason or "").strip():
             raise ValueError("a rejection needs a reason")
         return self
+
+
+class ApproveActionIn(EncodableText):
+    """Payload for approving the solver quantity without edits."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class EditActionIn(EncodableText):
+    """Payload for approving a merchant-adjusted quantity."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    qty: int = Field(ge=0)
+
+
+class RejectActionIn(EncodableText):
+    """Payload for rejecting an action with a reviewable reason."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=512)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("a rejection needs a reason")
+        return value

@@ -13,6 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .export import purchase_order_csv
 from .models import ForecastArtifact, PlanAction, PlanAuditEvent, PlanRun
 
+REVIEW_STATES = frozenset({"proposed", "approved", "edited", "rejected"})
+DECISIONS = frozenset({"approve", "edit", "reject"})
+
 
 async def persist_plan(
     session: AsyncSession,
@@ -120,6 +123,21 @@ def validate_edited_qty(qty: int, *, moq: int, case_pack: int) -> None:
         raise ValueError("quantity is below the supplier MOQ")
 
 
+def validate_review_decision(row, decision: str) -> None:
+    """Validate that a persisted action can receive a merchant decision.
+
+    Gate-blocked actions remain visible in the queue for explanation, but cannot be
+    converted into an order through approval or editing. Rejected actions may be
+    reconsidered while the run remains under review.
+    """
+    if row.review_state not in REVIEW_STATES:
+        raise ValueError(f"unknown review state: {row.review_state}")
+    if decision not in DECISIONS:
+        raise ValueError("decision must be approve, edit or reject")
+    if decision in {"approve", "edit"} and row.gate_state != "ready":
+        raise ValueError(f"cannot {decision} an action with gate state {row.gate_state}")
+
+
 async def decide_action(
     session: AsyncSession,
     tenant_id: uuid_pkg.UUID,
@@ -131,22 +149,23 @@ async def decide_action(
     qty: int | None = None,
     reason: str | None = None,
 ) -> PlanAction:
-    row = await session.get(PlanAction, action_id)
+    row = await session.get(PlanAction, action_id, with_for_update=True)
     if row is None or row.tenant_id != tenant_id or row.plan_run_id != plan_run_id:
         raise LookupError("action not found")
+    validate_review_decision(row, decision)
     if decision == "approve":
         row.review_state = "approved"
+        row.edited_qty = None
+        row.rejection_reason = None
     elif decision == "edit":
         if qty is None:
             raise ValueError("an edit needs a quantity")
         validate_edited_qty(qty, moq=row.moq, case_pack=row.case_pack)
-        row.review_state, row.edited_qty = "edited", qty
+        row.review_state, row.edited_qty, row.rejection_reason = "edited", qty, None
     elif decision == "reject":
         if not reason:
             raise ValueError("a rejection needs a reason")
-        row.review_state, row.rejection_reason = "rejected", reason
-    else:
-        raise ValueError("decision must be approve, edit or reject")
+        row.review_state, row.edited_qty, row.rejection_reason = "rejected", None, reason.strip()
     event = PlanAuditEvent(
         plan_run_id=row.plan_run_id, event=decision, actor=actor, action_id=row.id, payload={"qty": qty, "reason": reason}
     )

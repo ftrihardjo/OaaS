@@ -10,7 +10,16 @@ from ..common.pagination import ItemsPerPageDep, PageDep
 from . import service
 from .dependencies import TenantIdDep
 from .execution import execute_plan
-from .schemas import DecisionIn, ForecastArtifactRead, PlanActionRead, PlanCreateIn, PlanRunRead
+from .schemas import (
+    ApproveActionIn,
+    DecisionIn,
+    EditActionIn,
+    ForecastArtifactRead,
+    PlanActionRead,
+    PlanCreateIn,
+    PlanRunRead,
+    RejectActionIn,
+)
 
 router = APIRouter(prefix="/plans", tags=["Plans"])
 
@@ -163,6 +172,103 @@ async def decide_plan_action(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+async def _apply_decision(
+    db: AsyncSessionDep,
+    tenant_id,
+    principal,
+    *,
+    plan_run_id: int,
+    action_id: int,
+    decision: str,
+    qty: int | None = None,
+    reason: str | None = None,
+) -> dict:
+    try:
+        return cast(
+            dict[str, Any],
+            await service.decide_action(
+                db,
+                tenant_id,
+                action_id,
+                plan_run_id=plan_run_id,
+                decision=decision,
+                actor=str(getattr(principal, "id", "user")),
+                qty=qty,
+                reason=reason,
+            ),
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{plan_run_id}/actions/{action_id}/approve",
+    response_model=PlanActionRead,
+    summary="Approve the solver quantity for an action",
+)
+async def approve_plan_action(
+    plan_run_id: int,
+    action_id: int,
+    _: ApproveActionIn,
+    db: AsyncSessionDep,
+    principal: CurrentUserDep,
+    tenant_id: TenantIdDep,
+) -> dict:
+    return await _apply_decision(
+        db, tenant_id, principal, plan_run_id=plan_run_id, action_id=action_id, decision="approve"
+    )
+
+
+@router.post(
+    "/{plan_run_id}/actions/{action_id}/edit",
+    response_model=PlanActionRead,
+    summary="Approve a merchant-edited action quantity",
+)
+async def edit_plan_action(
+    plan_run_id: int,
+    action_id: int,
+    values: EditActionIn,
+    db: AsyncSessionDep,
+    principal: CurrentUserDep,
+    tenant_id: TenantIdDep,
+) -> dict:
+    return await _apply_decision(
+        db,
+        tenant_id,
+        principal,
+        plan_run_id=plan_run_id,
+        action_id=action_id,
+        decision="edit",
+        qty=values.qty,
+    )
+
+
+@router.post(
+    "/{plan_run_id}/actions/{action_id}/reject",
+    response_model=PlanActionRead,
+    summary="Reject an action with a merchant reason",
+)
+async def reject_plan_action(
+    plan_run_id: int,
+    action_id: int,
+    values: RejectActionIn,
+    db: AsyncSessionDep,
+    principal: CurrentUserDep,
+    tenant_id: TenantIdDep,
+) -> dict:
+    return await _apply_decision(
+        db,
+        tenant_id,
+        principal,
+        plan_run_id=plan_run_id,
+        action_id=action_id,
+        decision="reject",
+        reason=values.reason,
+    )
 
 
 @router.get(
