@@ -1,7 +1,7 @@
 from typing import Any, cast
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastcrud import PaginatedListResponse, compute_offset, paginated_response
 
 from ...infrastructure.auth.deps import CurrentUserDep
@@ -20,6 +20,7 @@ from .schemas import (
     PlanRunRead,
     RejectActionIn,
 )
+from .ui import render_review_page
 
 router = APIRouter(prefix="/plans", tags=["Plans"])
 
@@ -138,6 +139,37 @@ async def list_plan_forecasts(
         db, tenant_id, plan_run_id, offset=compute_offset(page, items_per_page), limit=items_per_page
     )
     return paginated_response(crud_data=cast(Any, forecasts), page=page, items_per_page=items_per_page)
+
+
+@router.get(
+    "/{plan_run_id}/review",
+    response_class=HTMLResponse,
+    summary="Open the merchant review page for a plan",
+    responses={404: {"description": "Plan run not found"}},
+)
+async def review_plan_page(
+    plan_run_id: int,
+    db: AsyncSessionDep,
+    _: CurrentUserDep,
+    tenant_id: TenantIdDep,
+) -> HTMLResponse:
+    run = await service.get_run(db, tenant_id, plan_run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Plan run not found")
+    actions = await service.list_actions(db, tenant_id, plan_run_id, offset=0, limit=1000)
+    return HTMLResponse(
+        render_review_page(run, actions, tenant_id),
+        headers={
+            "Cache-Control": "no-store",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "same-origin",
+            "Content-Security-Policy": (
+                "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; "
+                "script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+            ),
+        },
+    )
 
 
 @router.post(
