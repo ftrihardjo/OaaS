@@ -10,6 +10,7 @@ get a rule-zero with a revive check.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 
 import numpy as np
@@ -191,3 +192,67 @@ class InventorySnapshotImport:
         _nonempty("as_of", self.as_of)
         if self.on_hand < 0:
             raise ValueError("on_hand must be >= 0")
+
+
+@dataclass(frozen=True)
+class LocationImport:
+    code: str
+    name: str
+    kind: str = "warehouse"
+    parent_code: str | None = None
+
+    def validate(self) -> None:
+        _nonempty("code", self.code)
+        _nonempty("name", self.name)
+        _nonempty("kind", self.kind)
+        if self.parent_code is not None:
+            _nonempty("parent_code", self.parent_code)
+
+
+@dataclass(frozen=True)
+class SupplierPriceBreakImport:
+    sku: str
+    supplier: str
+    min_qty: int
+    unit_cost: float
+
+    def validate(self) -> None:
+        _nonempty("sku", self.sku)
+        _nonempty("supplier", self.supplier)
+        if self.min_qty < 1:
+            raise ValueError("min_qty must be >= 1")
+        if not np.isfinite(self.unit_cost) or self.unit_cost <= 0:
+            raise ValueError("unit_cost must be finite and positive")
+
+
+@dataclass(frozen=True)
+class SupplierOrderTierImport:
+    supplier: str
+    tier: int
+    min_qualifying: float
+    unit_discount: float = 0.0
+
+    def validate(self) -> None:
+        _nonempty("supplier", self.supplier)
+        if self.tier < 0:
+            raise ValueError("tier must be >= 0")
+        _finite_nonneg("min_qualifying", self.min_qualifying)
+        _finite_nonneg("unit_discount", self.unit_discount)
+
+
+@dataclass(frozen=True)
+class DemandHistoryImport:
+    sku: str
+    location: str
+    as_of: str
+    demand: float
+    stockout: bool = False
+
+    def validate(self) -> None:
+        _nonempty("sku", self.sku)
+        _nonempty("location", self.location)
+        try:
+            date.fromisoformat(self.as_of)
+        except ValueError as error:
+            raise ValueError(f"as_of must be an ISO date: {error}") from error
+        _finite_nonneg("demand", self.demand)

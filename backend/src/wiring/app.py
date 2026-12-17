@@ -17,6 +17,7 @@ from ..infrastructure.taskiq.lifecycle import lifecycle as taskiq_lifecycle
 from ..interfaces.admin.initialize import install as admin_install
 from ..modules.api_keys.install import install as api_keys_install
 from ..modules.api_keys.routes import router as api_keys_router
+from ..modules.ingest.routes import router as ingest_router
 from ..modules.planning.routes import router as planning_router
 from ..modules.rate_limit.routes import router as rate_limits_router
 from ..modules.rate_limit.routes import user_rate_limits_router
@@ -35,6 +36,7 @@ ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(rate_limits_router, "/rate-limits", throttled=True),
     RouterMount(auth_router, "/auth", throttled=False),
     RouterMount(api_keys_router, "/api-keys", throttled=True),
+    RouterMount(ingest_router, "", throttled=True),
     RouterMount(planning_router, "", throttled=True),
     RouterMount(permissions_router, "/permissions", throttled=True),
     RouterMount(roles_router, "/roles", throttled=True),

@@ -2,8 +2,12 @@ from src.modules.ingest.csv_import import (
     ImportKind,
     parse_cash_budgets,
     parse_csv,
+    parse_demand_history,
     parse_inventory,
+    parse_locations,
     parse_open_pos,
+    parse_order_tiers,
+    parse_price_breaks,
     parse_skus,
     parse_supplier_terms,
 )
@@ -53,3 +57,29 @@ def test_csv_contract_rejects_extra_columns_and_dispatches_by_kind():
 
     good, bad = parse_csv("cash_budgets", "opening_cash\n100\n")
     assert len(good) == 1 and bad == []
+
+
+def test_remaining_canonical_entities_parse_into_typed_contracts():
+    locations, bad = parse_locations("code,name,kind,parent_code\nL1,Main warehouse,warehouse,\n")
+    assert not bad and locations[0].code == "L1" and locations[0].kind == "warehouse"
+
+    breaks, bad = parse_price_breaks("sku,supplier,min_qty,unit_cost\nA,S1,24,5.50\n")
+    assert not bad and breaks[0].min_qty == 24 and breaks[0].unit_cost == 5.5
+
+    tiers, bad = parse_order_tiers("supplier,tier,min_qualifying,unit_discount\nS1,2,500,0.05\n")
+    assert not bad and tiers[0].tier == 2 and tiers[0].unit_discount == 0.05
+
+    history, bad = parse_demand_history("sku,location,as_of,demand,stockout\nA,L1,2026-12-16,3,false\n")
+    assert not bad and history[0].demand == 3 and history[0].stockout is False
+
+
+def test_remaining_canonical_entities_preserve_line_level_rejections():
+    good, bad = parse_csv(
+        ImportKind.DEMAND_HISTORY,
+        "sku,location,as_of,demand\nA,L1,not-a-date,3\nB,L1,2026-12-16,-1\n",
+    )
+    assert good == []
+    assert [item.line for item in bad] == [2, 3]
+    assert "isoformat" in bad[0].message
+    assert "non-negative" in bad[1].message
+    assert bad[0].raw_row == {"sku": "A", "location": "L1", "as_of": "not-a-date", "demand": "3"}

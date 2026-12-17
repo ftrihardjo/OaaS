@@ -16,9 +16,13 @@ from enum import StrEnum
 
 from ...engine.imports import (
     CashBudgetImport,
+    DemandHistoryImport,
     InventorySnapshotImport,
+    LocationImport,
     OpenPoImport,
     SkuImport,
+    SupplierOrderTierImport,
+    SupplierPriceBreakImport,
     SupplierTermsImport,
 )
 
@@ -27,6 +31,7 @@ from ...engine.imports import (
 class RowError:
     line: int
     message: str
+    raw_row: dict[str, str] | None = None
 
 
 class ImportKind(StrEnum):
@@ -37,6 +42,10 @@ class ImportKind(StrEnum):
     CASH_BUDGETS = "cash_budgets"
     OPEN_POS = "open_pos"
     INVENTORY = "inventory"
+    LOCATIONS = "locations"
+    PRICE_BREAKS = "price_breaks"
+    ORDER_TIERS = "order_tiers"
+    DEMAND_HISTORY = "demand_history"
 
 
 def _text(value: str | None) -> str:
@@ -103,7 +112,7 @@ def _rows[T](
                 validate()
             good.append(row)
         except (ValueError, KeyError, TypeError) as error:
-            bad.append(RowError(line, str(error)))
+            bad.append(RowError(line, str(error), {key: value for key, value in raw.items() if key is not None}))
     return good, bad
 
 
@@ -183,12 +192,69 @@ def parse_inventory(text: str):
     )
 
 
+def parse_locations(text: str):
+    return _rows(
+        text,
+        ("code", "name"),
+        lambda row: LocationImport(
+            code=_text(row["code"]),
+            name=_text(row["name"]),
+            kind=_text(row.get("kind")) or "warehouse",
+            parent_code=_text(row.get("parent_code")) or None,
+        ),
+    )
+
+
+def parse_price_breaks(text: str):
+    return _rows(
+        text,
+        ("sku", "supplier", "min_qty", "unit_cost"),
+        lambda row: SupplierPriceBreakImport(
+            sku=_text(row["sku"]),
+            supplier=_text(row["supplier"]),
+            min_qty=int(row["min_qty"]),
+            unit_cost=float(row["unit_cost"]),
+        ),
+    )
+
+
+def parse_order_tiers(text: str):
+    return _rows(
+        text,
+        ("supplier", "tier", "min_qualifying"),
+        lambda row: SupplierOrderTierImport(
+            supplier=_text(row["supplier"]),
+            tier=int(row["tier"]),
+            min_qualifying=float(row["min_qualifying"]),
+            unit_discount=_f(row.get("unit_discount"), 0.0) or 0.0,
+        ),
+    )
+
+
+def parse_demand_history(text: str):
+    return _rows(
+        text,
+        ("sku", "location", "as_of", "demand"),
+        lambda row: DemandHistoryImport(
+            sku=_text(row["sku"]),
+            location=_text(row["location"]),
+            as_of=_iso_date(row["as_of"]),
+            demand=float(row["demand"]),
+            stockout=_b(row.get("stockout")),
+        ),
+    )
+
+
 _PARSERS = {
     ImportKind.SKUS: parse_skus,
     ImportKind.SUPPLIER_TERMS: parse_supplier_terms,
     ImportKind.CASH_BUDGETS: parse_cash_budgets,
     ImportKind.OPEN_POS: parse_open_pos,
     ImportKind.INVENTORY: parse_inventory,
+    ImportKind.LOCATIONS: parse_locations,
+    ImportKind.PRICE_BREAKS: parse_price_breaks,
+    ImportKind.ORDER_TIERS: parse_order_tiers,
+    ImportKind.DEMAND_HISTORY: parse_demand_history,
 }
 
 

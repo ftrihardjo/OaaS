@@ -145,6 +145,13 @@ FEATURES: dict[str, Feature] = {
             "backend/migrations/versions/68390aa060e2_plan_runs_actions_forecast_artifacts_.py",
         ),
     ),
+    "ingest": Feature(
+        paths=(
+            "backend/src/modules/ingest",
+            "backend/tests/unit/modules/ingest",
+            "backend/migrations/versions/7b6f1c2d9e10_import_runs_rejected_rows.py",
+        ),
+    ),
     "taskiq": Feature(
         paths=(
             "backend/src/infrastructure/taskiq",
@@ -322,6 +329,9 @@ def _wiring_app(chosen: set[str]) -> str:
     if "planning" in chosen:
         imports.append("from ..modules.planning.routes import router as planning_router")
         collection_mounts.append('RouterMount(planning_router, "", throttled=True)')
+    if "ingest" in chosen:
+        imports.append("from ..modules.ingest.routes import router as ingest_router")
+        collection_mounts.append('RouterMount(ingest_router, "", throttled=True)')
     if "rbac" in chosen:
         imports.append("from ..modules.role.routes import permissions_router, user_roles_router")
         imports.append("from ..modules.role.routes import router as roles_router")
@@ -454,6 +464,8 @@ def _wiring_tables(chosen: set[str]) -> str:
     modules = ['"src.infrastructure.auth.store"'] if "accounts" in chosen else []
     if "planning" in chosen:
         modules.append('"src.modules.planning.models"')
+    if "ingest" in chosen:
+        modules.append('"src.modules.ingest.models"')
     listed = f"({modules[0]},)" if modules else "()"
     if len(modules) > 1:
         listed = "(" + ", ".join(modules) + ",)"
