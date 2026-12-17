@@ -6,6 +6,7 @@ imports and literals only.
 
 TABLE_MODULES: tuple[str, ...] = (
     "src.infrastructure.auth.store",
+    "src.modules.evaluation.models",
     "src.modules.ingest.models",
     "src.modules.planning.models",
 )
