@@ -16,6 +16,15 @@ from .csv_import import ImportKind, parse_csv
 from .models import ImportRejectedRow, ImportRun
 
 
+class UnsupportedImportKindError(ValueError):
+    """Raised when a staging request names no canonical import dataset."""
+
+    def __init__(self, kind: str) -> None:
+        self.kind = kind
+        self.supported = tuple(item.value for item in ImportKind)
+        super().__init__(f"unsupported import kind: {kind!r}")
+
+
 def _jsonable(value: Any) -> Any:
     if is_dataclass(value):
         return {key: _jsonable(item) for key, item in asdict(cast(Any, value)).items()}
@@ -36,7 +45,10 @@ async def persist_csv_import(
     text: str,
     source_name: str | None = None,
 ) -> ImportRun:
-    import_kind = ImportKind(kind)
+    try:
+        import_kind = ImportKind(kind)
+    except ValueError as error:
+        raise UnsupportedImportKindError(str(kind)) from error
     digest = source_hash(text)
     existing = await session.scalar(
         select(ImportRun).where(
@@ -231,10 +243,44 @@ async def list_import_runs(session: AsyncSession, tenant_id: UUID, *, limit: int
     return list(result)
 
 
-async def list_rejected_rows(session: AsyncSession, tenant_id: UUID, run_id: int) -> list[ImportRejectedRow]:
+async def list_rejected_rows(
+    session: AsyncSession,
+    tenant_id: UUID,
+    run_id: int | None = None,
+    *,
+    kind: ImportKind | str | None = None,
+    line_min: int | None = None,
+    line_max: int | None = None,
+    message_contains: str | None = None,
+    has_raw_row: bool | None = None,
+    offset: int = 0,
+    limit: int = 50,
+) -> list[ImportRejectedRow]:
+    conditions: list[Any] = [ImportRejectedRow.tenant_id == tenant_id]
+    if run_id is not None:
+        conditions.append(ImportRejectedRow.import_run_id == run_id)
+    if kind is not None:
+        kind_value = kind.value if isinstance(kind, ImportKind) else kind
+        conditions.append(
+            ImportRejectedRow.import_run_id.in_(
+                select(ImportRun.id).where(ImportRun.tenant_id == tenant_id, ImportRun.kind == kind_value)
+            )
+        )
+    if line_min is not None:
+        conditions.append(ImportRejectedRow.line >= line_min)
+    if line_max is not None:
+        conditions.append(ImportRejectedRow.line <= line_max)
+    if message_contains:
+        conditions.append(ImportRejectedRow.message.ilike(f"%{message_contains}%"))
+    if has_raw_row is True:
+        conditions.append(ImportRejectedRow.raw_row.is_not(None))
+    elif has_raw_row is False:
+        conditions.append(ImportRejectedRow.raw_row.is_(None))
     result = await session.scalars(
         select(ImportRejectedRow)
-        .where(ImportRejectedRow.tenant_id == tenant_id, ImportRejectedRow.import_run_id == run_id)
-        .order_by(ImportRejectedRow.line, ImportRejectedRow.id)
+        .where(*conditions)
+        .order_by(ImportRejectedRow.created_at, ImportRejectedRow.line, ImportRejectedRow.id)
+        .offset(offset)
+        .limit(limit)
     )
     return list(result)

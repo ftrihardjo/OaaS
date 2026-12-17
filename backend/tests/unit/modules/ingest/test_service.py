@@ -4,7 +4,12 @@ from uuid import UUID
 
 import pytest
 
-from src.modules.ingest.import_service import persist_csv_import
+from src.modules.ingest.csv_import import ImportKind
+from src.modules.ingest.import_service import (
+    UnsupportedImportKindError,
+    list_rejected_rows,
+    persist_csv_import,
+)
 from src.modules.ingest.service import set_tenant_context, upsert_snapshot
 
 
@@ -95,3 +100,67 @@ async def test_persist_csv_import_is_idempotent_for_same_source_hash():
 
     assert result is existing
     assert session.added == [] and session.commits == 0
+
+
+@pytest.mark.asyncio
+async def test_persist_csv_import_reports_unsupported_kind_before_database_access():
+    session = AsyncMock()
+
+    with pytest.raises(UnsupportedImportKindError, match="unsupported import kind") as raised:
+        await persist_csv_import(
+            session,
+            UUID("11111111-1111-1111-1111-111111111111"),
+            kind="not-a-dataset",
+            text="code,name\nL1,Main\n",
+        )
+
+    assert raised.value.kind == "not-a-dataset"
+    assert "locations" in raised.value.supported
+    session.scalar.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_list_rejected_rows_builds_tenant_scoped_filtered_query():
+    session = AsyncMock()
+    session.scalars.return_value = []
+
+    result = await list_rejected_rows(
+        session,
+        UUID("11111111-1111-1111-1111-111111111111"),
+        kind=ImportKind.SKUS,
+        line_min=4,
+        line_max=20,
+        message_contains="missing price",
+        has_raw_row=True,
+        offset=10,
+        limit=25,
+    )
+
+    assert result == []
+    statement = session.scalars.await_args.args[0]
+    compiled = statement.compile()
+    sql = str(statement)
+    assert "import_rejected_rows.tenant_id" in sql
+    assert "import_rejected_rows.import_run_id" in sql
+    assert "import_rejected_rows.line" in sql
+    assert "import_rejected_rows.message" in sql
+    assert compiled.params["line_1"] == 4
+    assert compiled.params["line_2"] == 20
+    assert compiled.params["message_1"] == "%missing price%"
+    assert statement._offset_clause.value == 10
+    assert statement._limit_clause.value == 25
+
+
+@pytest.mark.asyncio
+async def test_list_rejected_rows_can_filter_rows_without_raw_payload():
+    session = AsyncMock()
+    session.scalars.return_value = []
+
+    await list_rejected_rows(
+        session,
+        UUID("11111111-1111-1111-1111-111111111111"),
+        has_raw_row=False,
+    )
+
+    statement = session.scalars.await_args.args[0]
+    assert "raw_row IS NULL" in str(statement.compile(compile_kwargs={"literal_binds": True}))
