@@ -1,4 +1,5 @@
 from datetime import date
+from math import isfinite
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -86,6 +87,7 @@ class PlanCreateIn(EncodableText):
     as_of: date
     location_code: str = Field(min_length=1, max_length=64)
     demand_history: dict[str, list[float]] = Field(min_length=1)
+    stockout_flags: dict[str, list[bool]] | None = None
     horizon_weeks: int = Field(default=8, ge=1, le=26)
     review_days: int = Field(default=7, ge=1, le=28)
     scenario_seed: int = Field(default=0, ge=0)
@@ -101,8 +103,16 @@ class PlanCreateIn(EncodableText):
                 raise ValueError("demand_history keys must be non-empty SKU codes")
             if len(values) < 2:
                 raise ValueError(f"demand history for {sku!r} needs at least two observations")
+            if any(not isfinite(value) for value in values):
+                raise ValueError(f"demand history for {sku!r} must be finite")
             if any(value < 0 for value in values):
                 raise ValueError(f"demand history for {sku!r} cannot be negative")
+            flags = (self.stockout_flags or {}).get(sku)
+            if flags is not None and len(flags) != len(values):
+                raise ValueError(f"stockout flags for {sku!r} must align with demand history")
+        unknown_flags = set(self.stockout_flags or {}) - set(self.demand_history)
+        if unknown_flags:
+            raise ValueError(f"stockout flags contain unknown SKUs: {', '.join(sorted(unknown_flags))}")
         return self
 
 

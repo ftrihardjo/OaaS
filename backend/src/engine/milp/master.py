@@ -54,7 +54,7 @@ def build_master(
     link_suppliers: bool = True,
     enforce_tiers: bool = True,
     fee_in_ledger: bool = True,
-    cumulative_ledger: bool = True,   # NEW
+    cumulative_ledger: bool = True,  # NEW
 ) -> MasterModel:
     W, keys = ledger.weeks, list(opts)
     p_w = np.asarray(scenario_weights, dtype=float)
@@ -171,7 +171,7 @@ def build_master(
                 for j in range(len(opts[k].options)):
                     margin = opts[k].options[j].scenario_margin
                     if margin is None:
-                        raise ValueError("CVaR requires scenario margins on every option")# pragma: no cover - native guard
+                        raise ValueError("CVaR requires scenario margins on every option")  # pragma: no cover - native guard
                     cvar_terms[w[k, j]] = float(margin[r])
             cvar_terms[u[r]] = 1.0
             cvar_terms[eta] = -1.0

@@ -34,8 +34,8 @@ def test_per_week_caps_admit_a_plan_the_cumulative_ledger_forbids():
     honest = solve_master(build_master(opts, {}, led, w))
     blind = solve_master(build_master(opts, {}, led, w, cumulative_ledger=False))
     assert honest.status is blind.status is PlanStatus.OPTIMAL
-    assert honest.objective == pytest.approx(0.0)    # 450 now survives week 0 but breaches week 1's 400
-    assert blind.objective == pytest.approx(100.0)   # per-week budgets never look back
+    assert honest.objective == pytest.approx(0.0)  # 450 now survives week 0 but breaches week 1's 400
+    assert blind.objective == pytest.approx(100.0)  # per-week budgets never look back
     assert is_feasible(led, honest.chosen.values())
     assert remaining_capacity(led, blind.chosen.values()).min() < -1e-6  # infeasible in reality
 
@@ -69,8 +69,7 @@ def test_pricing_cash_inside_value_double_counts_it():
     truth = {(k, j): o.value for k, so in opts.items() for j, o in enumerate(so.options)}
     idx = {(k, o.supplier, o.tier, o.qty): (k, j) for k, so in opts.items() for j, o in enumerate(so.options)}
     doubled = {
-        k: SkuOptions(k, tuple(replace(o, value=reduced_cost(o, big)) for o in so.options), so.cap)
-        for k, so in opts.items()
+        k: SkuOptions(k, tuple(replace(o, value=reduced_cost(o, big)) for o in so.options), so.cap) for k, so in opts.items()
     }
     blind = solve_master(build_master(doubled, m.suppliers, tight, scn.weights))
     honest_true = sum(truth[idx[k, o.supplier, o.tier, o.qty]] for k, o in honest.chosen.items())

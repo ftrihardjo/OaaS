@@ -21,9 +21,9 @@ def ledger_duals(model: MasterModel, *, time_limit: float = 30.0) -> np.ndarray:
     h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kContinuous] * n)
     run_status = h.run()
     if run_status != highspy.HighsStatus.kOk:
-        h.setOptionValue("output_flag", True) # pragma: no cover - native guard
+        h.setOptionValue("output_flag", True)  # pragma: no cover - native guard
         h.run()  # pragma: no cover - native guard
-        raise RuntimeError(f"HiGHS run() returned {run_status}") # pragma: no cover - native guard
+        raise RuntimeError(f"HiGHS run() returned {run_status}")  # pragma: no cover - native guard
     sol = h.getSolution()
     raw = np.array([sol.row_dual[r] for r in model.ledger_rows], dtype=float) if sol.dual_valid else None
     h.changeColsIntegrality(n, cols, [highspy.HighsVarType.kInteger] * n)

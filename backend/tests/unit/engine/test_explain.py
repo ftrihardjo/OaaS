@@ -6,8 +6,17 @@ from src.engine.explain import INTERVAL_LABEL, explain_action
 
 
 def _opt(**kw):
-    base = dict(sku="A", qty=24, supplier="S1", tier=1, value=120.0, cash=[100.0, 0.0],
-                service_level=0.95, expected_waste=0.0, is_null=False)
+    base = dict(
+        sku="A",
+        qty=24,
+        supplier="S1",
+        tier=1,
+        value=120.0,
+        cash=[100.0, 0.0],
+        service_level=0.95,
+        expected_waste=0.0,
+        is_null=False,
+    )
     return SimpleNamespace(**{**base, **kw})
 
 

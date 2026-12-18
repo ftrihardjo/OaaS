@@ -203,8 +203,8 @@ def test_lagrangian_bound_caps_the_integer_optimum(seed):
 def test_repair_skips_a_worse_candidate_mid_loop():
     null = Option.null("A", 1)
     chosen_o = Option("A", qty=4, value=50.0, cash=np.array([100.0]))
-    good = Option("A", qty=1, value=49.0, cash=np.array([50.0]))    # freed 50, score 0.02 -> best
-    worse = Option("A", qty=2, value=40.0, cash=np.array([80.0]))   # freed 20, score 0.50 -> NOT better, loop on
+    good = Option("A", qty=1, value=49.0, cash=np.array([50.0]))  # freed 50, score 0.02 -> best
+    worse = Option("A", qty=2, value=40.0, cash=np.array([80.0]))  # freed 20, score 0.50 -> NOT better, loop on
     worse2 = Option("A", qty=3, value=45.0, cash=np.array([95.0]))  # freed 5, score 1.00
     opts = {"A": SkuOptions("A", (null, chosen_o, good, worse, worse2), 4)}
     led = CashLedger(np.array([60.0]), np.zeros(1), np.zeros(1), 60.0, 0.0, 0.2)

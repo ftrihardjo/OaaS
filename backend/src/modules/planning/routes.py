@@ -190,16 +190,19 @@ async def decide_plan_action(
     tenant_id: TenantIdDep,
 ) -> dict:
     try:
-        return cast(dict[str, Any], await service.decide_action(
-            db,
-            tenant_id,
-            action_id,
-            plan_run_id=plan_run_id,
-            decision=values.decision,
-            actor=str(getattr(principal, "id", "user")),
-            qty=values.qty,
-            reason=values.reason,
-        ))
+        return cast(
+            dict[str, Any],
+            await service.decide_action(
+                db,
+                tenant_id,
+                action_id,
+                plan_run_id=plan_run_id,
+                decision=values.decision,
+                actor=str(getattr(principal, "id", "user")),
+                qty=values.qty,
+                reason=values.reason,
+            ),
+        )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -250,9 +253,7 @@ async def approve_plan_action(
     principal: CurrentUserDep,
     tenant_id: TenantIdDep,
 ) -> dict:
-    return await _apply_decision(
-        db, tenant_id, principal, plan_run_id=plan_run_id, action_id=action_id, decision="approve"
-    )
+    return await _apply_decision(db, tenant_id, principal, plan_run_id=plan_run_id, action_id=action_id, decision="approve")
 
 
 @router.post(

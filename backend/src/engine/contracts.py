@@ -37,7 +37,7 @@ class PlanStatus(enum.StrEnum):
     INFEASIBLE = "infeasible"
     TIMEOUT = "timeout"  # no incumbent
     ERROR = "error"
-    KILLED = "killed"          # runner hard fence: child terminated before reporting
+    KILLED = "killed"  # runner hard fence: child terminated before reporting
     MEMORY_CAP = "memory_cap"  # child hit RLIMIT_AS (or was OOM-killed)
     CASH_SHORT = "cash_short"  # CC_t < 0 before buying anything: report, do not solve
 
@@ -274,8 +274,8 @@ class PlanResult:
     solver_seconds: float = 0.0
     input_hash: str = ""
     diagnostics: tuple[str, ...] = ()
-    model_version: str = ""          # bumps when the model math changes (§12.8)
-    wall_seconds: float = 0.0        # runner total incl. spawn; solver_seconds is HiGHS only
+    model_version: str = ""  # bumps when the model math changes (§12.8)
+    wall_seconds: float = 0.0  # runner total incl. spawn; solver_seconds is HiGHS only
     lp_objective: float | None = None  # LP-relaxation optimum from the duals pass (>= MIP)
 
     @property

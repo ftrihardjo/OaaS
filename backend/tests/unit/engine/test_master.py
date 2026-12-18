@@ -37,10 +37,13 @@ def test_solve_master_run_status_error():
     assert solve_master(_stub_model(highspy.HighsModelStatus.kNotset, run_ok=False)).status is PlanStatus.ERROR
 
 
-@pytest.mark.parametrize("hs,expected", [
-    (highspy.HighsModelStatus.kTimeLimit, PlanStatus.TIMEOUT),
-    (highspy.HighsModelStatus.kNotset, PlanStatus.ERROR),
-])
+@pytest.mark.parametrize(
+    "hs,expected",
+    [
+        (highspy.HighsModelStatus.kTimeLimit, PlanStatus.TIMEOUT),
+        (highspy.HighsModelStatus.kNotset, PlanStatus.ERROR),
+    ],
+)
 def test_solve_master_no_incumbent_mapping(hs, expected):
     assert solve_master(_stub_model(hs, value_valid=False, obj=float("nan"))).status is expected
 
@@ -48,6 +51,7 @@ def test_solve_master_no_incumbent_mapping(hs, expected):
 def test_solve_master_no_primal_solution():
     m = _stub_model(highspy.HighsModelStatus.kOptimal, value_valid=True, obj=1.0, col_value=None)
     assert solve_master(m).status is PlanStatus.ERROR
+
 
 pytestmark = pytest.mark.solver
 WEEKS = 4
@@ -223,6 +227,7 @@ def test_cvar_requires_scenario_margins():
     led = build_ledger(CashInputs(100.0, 0.0, np.zeros(2), np.zeros(2)))
     with pytest.raises(ValueError, match="CVaR requires scenario margins"):
         build_master(opts, {}, led, np.array([1.0]), cvar_floor=0.0)
+
 
 def test_sell_through_requires_scenario_sales():
     opts = {"K": SkuOptions("K", (Option.null("K", 2), Option("K", qty=1, value=1.0, cash=np.zeros(2))), 1)}

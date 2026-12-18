@@ -303,13 +303,13 @@ def test_sku_supply_accepts_valid_pack_and_moq(case_pack, moq):
 @pytest.mark.parametrize(
     "mutate",
     [
-        lambda d, lead, w: (d[0], lead, w),                                   # 2-D daily
+        lambda d, lead, w: (d[0], lead, w),  # 2-D daily
         lambda d, lead, w: (np.zeros((0, 2, 6), np.float32), np.zeros((0, 2), np.int32), np.zeros(0)),
-        lambda d, lead, w: (np.zeros((4, 2, 0), np.float32), lead, w),         # empty horizon
+        lambda d, lead, w: (np.zeros((4, 2, 0), np.float32), lead, w),  # empty horizon
         lambda d, lead, w: (np.full((4, 2, 6), np.nan, np.float32), lead, w),  # non-finite demand
-        lambda d, lead, w: (np.full((4, 2, 6), -1.0, np.float32), lead, w),    # negative demand
-        lambda d, lead, w: (d, np.full((4, 2), -1, np.int32), w),              # negative lead
-        lambda d, lead, w: (d, np.full((4, 2), 1.5), w),                       # fractional lead
+        lambda d, lead, w: (np.full((4, 2, 6), -1.0, np.float32), lead, w),  # negative demand
+        lambda d, lead, w: (d, np.full((4, 2), -1, np.int32), w),  # negative lead
+        lambda d, lead, w: (d, np.full((4, 2), 1.5), w),  # fractional lead
     ],
 )
 def test_scenario_set_rejects_invalid_arrays_before_the_optimizer(mutate):

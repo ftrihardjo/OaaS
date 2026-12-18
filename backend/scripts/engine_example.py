@@ -25,8 +25,14 @@ def main() -> None:
     assert m.cash is not None
     scn = m.make_scenarios(n_scenarios=64, seed=7)
     opts = generate_options(
-        scn, m.economics, m.supply, m.suppliers, weeks=WEEKS,
-        shelf=m.shelf, lots=m.lots, review_days=m.review_days,
+        scn,
+        m.economics,
+        m.supply,
+        m.suppliers,
+        weeks=WEEKS,
+        shelf=m.shelf,
+        lots=m.lots,
+        review_days=m.review_days,
     )
     receipts = baseline_receipts(scn, m.economics, weeks=WEEKS)
     led = build_ledger(m.cash, receipts, scn.weights, kappa=0.2)

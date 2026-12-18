@@ -177,4 +177,4 @@ async def test_the_revisions_are_read_from_beside_the_source_tree(tmp_path, monk
 
     assert ALEMBIC_INI.exists()
     assert Path(ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).dir) == ALEMBIC_INI.parent / "migrations"
-    assert expected_heads() == {"68390aa060e2"}
+    assert expected_heads() == {"7f4a9c1e2b30"}

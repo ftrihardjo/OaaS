@@ -131,23 +131,23 @@ class EvaluationService:
         for item in result.series:
             metric = item.metrics
             metric_row = EvaluationMetric(
-                    evaluation_run_id=run.id,
-                    sku_code=item.sku_code,
-                    location_code=item.location_code,
-                    model_name=metric.model_name,
-                    pinball=metric.pinball,
-                    coverage=metric.coverage,
-                    mae=metric.mae,
-                    bias=metric.bias,
-                    n_origins=metric.n_origins,
-                    n_observations=metric.n_observations,
-                    level=metric.level,
+                evaluation_run_id=run.id,
+                sku_code=item.sku_code,
+                location_code=item.location_code,
+                model_name=metric.model_name,
+                pinball=metric.pinball,
+                coverage=metric.coverage,
+                mae=metric.mae,
+                bias=metric.bias,
+                n_origins=metric.n_origins,
+                n_observations=metric.n_observations,
+                level=metric.level,
             )
             metric_row.tenant_id = tenant_id
             session.add(metric_row)
         candidate_name = "statistical-baseline-v1" if "statistical-baseline-v1" in model_map else sorted(model_map)[0]
-        baseline_name = "naive-v1" if "naive-v1" in model_map else next(
-            name for name in sorted(model_map) if name != candidate_name
+        baseline_name = (
+            "naive-v1" if "naive-v1" in model_map else next(name for name in sorted(model_map) if name != candidate_name)
         )
         shadow_rows = simulate_shadow_dataset(
             dict(series),

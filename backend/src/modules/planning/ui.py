@@ -13,6 +13,8 @@ from typing import Any
 
 
 def _action_payload(action: Any) -> dict[str, Any]:
+    quantity = action.edited_qty if action.edited_qty is not None else action.qty
+    unit_cost = float(action.spend) / action.qty if action.qty else 0.0
     return {
         "id": action.id,
         "sku_code": action.sku_code,
@@ -22,7 +24,8 @@ def _action_payload(action: Any) -> dict[str, Any]:
         "edited_qty": action.edited_qty,
         "supplier_code": action.supplier_code,
         "tier": action.tier,
-        "spend": action.spend,
+        "spend": unit_cost * quantity,
+        "solver_spend": action.spend,
         "service_level": action.service_level,
         "expected_waste": action.expected_waste,
         "gate_state": action.gate_state,

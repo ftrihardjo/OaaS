@@ -36,10 +36,7 @@ def censor(
     overall = sales[ok].mean() if ok.any() else 0.0
     if weekday is not None:
         wd = np.asarray(weekday)
-        per_day = np.array([
-            sales[ok & (wd == d)].mean() if np.any(ok & (wd == d)) else overall
-            for d in range(7)
-        ])
+        per_day = np.array([sales[ok & (wd == d)].mean() if np.any(ok & (wd == d)) else overall for d in range(7)])
         cleaned[flags] = per_day[wd[flags]]
     else:
         cleaned[flags] = overall

@@ -8,13 +8,12 @@ from src.engine.imports import (
     Fallback,
     GateState,
     InventorySnapshotImport,
+    LocationImport,
     OpenPoImport,
     SkuImport,
-    SupplierTermsImport,
-    LocationImport,
-    SupplierPriceBreakImport,
     SupplierOrderTierImport,
-    DemandHistoryImport,
+    SupplierPriceBreakImport,
+    SupplierTermsImport,
     gate_sku,
 )
 
@@ -49,6 +48,13 @@ def test_hard_blockers_take_precedence_over_short_history():
     assert res.state is GateState.MISSING_COST  # not INSUFFICIENT_HISTORY
 
 
+def test_stockout_contamination_is_explicitly_routed_to_review():
+    res = gate_sku(**{**READY, "stockout_contaminated": True})
+    assert res.state is GateState.STOCKOUT_CONTAMINATED
+    assert res.fallback is Fallback.PRIOR_WIDE
+    assert not res.ready
+
+
 @pytest.mark.parametrize(
     "row",
     [
@@ -81,7 +87,10 @@ def test_valid_import_rows_pass(row):
         SupplierTermsImport("A", "S1", moq=-1),
         SupplierTermsImport("A", "S1", payment_term_weeks=-1),
         SupplierTermsImport("A", "S1", stated_lead_time_days=-1.0),
-        SupplierTermsImport("A", "", ),
+        SupplierTermsImport(
+            "A",
+            "",
+        ),
         SupplierTermsImport("A", "S1", unit_cost=-1.0),  # invalid unit_cost raises at line 140
         SupplierTermsImport("A", "S1", unit_cost=float("nan")),
         CashBudgetImport(float("nan")),
@@ -96,16 +105,16 @@ def test_valid_import_rows_pass(row):
         LocationImport("", "Main"),
         LocationImport("L1", ""),
         LocationImport("L1", "Main", kind=""),
-        LocationImport("L1", "Main", parent_code=""),      # the optional-parent branch
+        LocationImport("L1", "Main", parent_code=""),  # the optional-parent branch
         SupplierPriceBreakImport("", "S1", 48, 11.0),
-        SupplierPriceBreakImport("A", "S1", 0, 11.0),      # min_qty < 1
-        SupplierPriceBreakImport("A", "S1", 48, 0.0),      # non-positive cost
+        SupplierPriceBreakImport("A", "S1", 0, 11.0),  # min_qty < 1
+        SupplierPriceBreakImport("A", "S1", 48, 0.0),  # non-positive cost
         SupplierOrderTierImport("", 1, 500.0),
-        SupplierOrderTierImport("S1", -1, 500.0),          # tier < 0
-        SupplierOrderTierImport("S1", 1, -1.0),            # min_qualifying
-        SupplierOrderTierImport("S1", 1, 500.0, -0.1),     # unit_discount
+        SupplierOrderTierImport("S1", -1, 500.0),  # tier < 0
+        SupplierOrderTierImport("S1", 1, -1.0),  # min_qualifying
+        SupplierOrderTierImport("S1", 1, 500.0, -0.1),  # unit_discount
         DemandHistoryImport("", "L1", "2026-12-12", 3.0),
-        DemandHistoryImport("A", "L1", "12/12/2026", 3.0), # the except / re-raise path
+        DemandHistoryImport("A", "L1", "12/12/2026", 3.0),  # the except / re-raise path
         DemandHistoryImport("A", "L1", "2026-12-12", -1.0),
     ],
 )

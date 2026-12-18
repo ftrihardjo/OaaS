@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...engine.contracts import CashInputs, PriceTier, SkuEconomics, SkuSupply, SupplierTerms
 from ...engine.explain import explain_action
 from ...engine.forecast import ForecastResult, baseline_forecast
+from ...engine.imports import GateResult, gate_sku
 from ...engine.ledger import build_ledger
 from ...engine.milp.runner import run_solve
 from ...engine.options import generate_options
@@ -49,6 +50,7 @@ class _ExecutionInputs:
     supply: Mapping[str, SkuSupply]
     suppliers: Mapping[str, SupplierTerms]
     forecasts: Mapping[str, ForecastResult]
+    gates: Mapping[str, GateResult]
     action_constraints: Mapping[tuple[str, str], tuple[int, int]]
     cash: CashInputs
     horizon_weeks: int
@@ -78,9 +80,7 @@ async def _load_inputs(session: AsyncSession, tenant_id, request: PlanCreateIn) 
         raise LookupError(f"location {request.location_code!r} was not found")
 
     skus = list(
-        await session.scalars(
-            select(Sku).where(Sku.tenant_id == tenant_id, Sku.discontinued.is_(False)).order_by(Sku.code)
-        )
+        await session.scalars(select(Sku).where(Sku.tenant_id == tenant_id, Sku.discontinued.is_(False)).order_by(Sku.code))
     )
     if not skus:
         raise ValueError("the tenant has no active SKUs")
@@ -108,15 +108,10 @@ async def _load_inputs(session: AsyncSession, tenant_id, request: PlanCreateIn) 
     inventory = _latest_inventory([row for row in inventory_rows if row.sku_id in sku_ids], sku_ids)
 
     suppliers = {
-        supplier.id: supplier
-        for supplier in await session.scalars(select(Supplier).where(Supplier.tenant_id == tenant_id))
+        supplier.id: supplier for supplier in await session.scalars(select(Supplier).where(Supplier.tenant_id == tenant_id))
     }
-    supplier_skus = list(
-        await session.scalars(select(SupplierSku).where(SupplierSku.tenant_id == tenant_id))
-    )
-    tiers = list(
-        await session.scalars(select(SupplierOrderTier).where(SupplierOrderTier.tenant_id == tenant_id))
-    )
+    supplier_skus = list(await session.scalars(select(SupplierSku).where(SupplierSku.tenant_id == tenant_id)))
+    tiers = list(await session.scalars(select(SupplierOrderTier).where(SupplierOrderTier.tenant_id == tenant_id)))
     tiers_by_supplier: dict[int, list[SupplierOrderTier]] = {}
     for tier in tiers:
         tiers_by_supplier.setdefault(tier.supplier_id, []).append(tier)
@@ -138,6 +133,7 @@ async def _load_inputs(session: AsyncSession, tenant_id, request: PlanCreateIn) 
     supply: dict[str, SkuSupply] = {}
     supplier_terms: dict[str, SupplierTerms] = {}
     forecasts: dict[str, ForecastResult] = {}
+    gates: dict[str, GateResult] = {}
     constraints: dict[tuple[str, str], tuple[int, int]] = {}
 
     horizon_days = request.horizon_weeks * 7
@@ -180,6 +176,15 @@ async def _load_inputs(session: AsyncSession, tenant_id, request: PlanCreateIn) 
         constraints[(code, location.code)] = (int(row.moq), int(row.case_pack))
         history = tuple(float(value) for value in request.demand_history[code])
         forecasts[code] = baseline_forecast(history, horizon_days)
+        gates[code] = gate_sku(
+            history_days=len(history) * 7,
+            cost=float(unit_cost),
+            supplier=supplier.code,
+            moq=int(row.moq),
+            case_pack=int(row.case_pack),
+            lead_time_days=float(lead_days),
+            stockout_contaminated=any((request.stockout_flags or {}).get(code, ())),
+        )
 
     inflows = np.asarray(list(budget.inflows)[: request.horizon_weeks], dtype=float)
     payables = np.asarray(list(budget.payables)[: request.horizon_weeks], dtype=float)
@@ -195,6 +200,7 @@ async def _load_inputs(session: AsyncSession, tenant_id, request: PlanCreateIn) 
         supply=supply,
         suppliers=supplier_terms,
         forecasts=forecasts,
+        gates=gates,
         action_constraints=constraints,
         cash=CashInputs(float(budget.opening_cash), float(budget.min_balance), inflows, payables),
         horizon_weeks=request.horizon_weeks,
@@ -258,11 +264,17 @@ def _run_engine(inputs: _ExecutionInputs):
             reduced_cost=plan.reduced_costs.get((code, selected_index)),
             sell_through=sell_through,
             forecast_method=inputs.forecasts[code].method,
-            forecast_fallback="fallback" if inputs.forecasts[code].fallback else "none",
+            forecast_fallback=(
+                inputs.gates[code].fallback.value
+                if not inputs.gates[code].ready
+                else "fallback"
+                if inputs.forecasts[code].fallback
+                else "none"
+            ),
+            gate_state=inputs.gates[code].state.value,
+            gate_reasons=inputs.gates[code].reasons,
             protection_demand=(
-                float(np.dot(scenarios.weights, selected.scenario_sold))
-                if selected.scenario_sold is not None
-                else None
+                float(np.dot(scenarios.weights, selected.scenario_sold)) if selected.scenario_sold is not None else None
             ),
             inventory_position=inputs.economics[code].inventory_position,
         )
@@ -276,13 +288,20 @@ def _run_engine(inputs: _ExecutionInputs):
                 "history_periods": len(inputs.histories[code]),
                 "horizon_weeks": inputs.horizon_weeks,
                 "method": forecast.method,
-                "fallback_state": "fallback" if forecast.fallback else "none",
+                "fallback_state": (
+                    inputs.gates[code].state.value
+                    if not inputs.gates[code].ready
+                    else "fallback"
+                    if forecast.fallback
+                    else "none"
+                ),
                 "data_hash": forecast.data_hash,
                 "model_version": forecast.model_version,
                 "values": [float(np.sum(forecast.point[index : index + 7])) for index in range(0, len(forecast.point), 7)],
                 "lower": [float(np.sum(forecast.lower[index : index + 7])) for index in range(0, len(forecast.lower), 7)],
                 "upper": [float(np.sum(forecast.upper[index : index + 7])) for index in range(0, len(forecast.upper), 7)],
                 "interval_level": 0.9,
+                "gate_state": inputs.gates[code].state.value,
                 "backtest": {},
             }
         )

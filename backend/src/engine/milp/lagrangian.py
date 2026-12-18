@@ -29,21 +29,26 @@ from ..options import SkuOptions, reduced_cost
 from .duals import payment_prices
 
 __all__ = [
-    "LagrangianPrice", "choose_options", "cumulative_spend", "early_discount_wins",
-    "lagrangian_bound", "price_cash", "repair",
+    "LagrangianPrice",
+    "choose_options",
+    "cumulative_spend",
+    "early_discount_wins",
+    "lagrangian_bound",
+    "price_cash",
+    "repair",
 ]
 
 
 @dataclass(frozen=True)
 class LagrangianPrice:
-    lam: np.ndarray               # (W,) >= 0, heuristic ledger prices
-    payment_prices: np.ndarray    # Lambda_tau, suffix sums of lam
-    chosen: dict[str, Option]     # per-SKU argmax RC (may violate MOV/tiers: master decides)
-    bound: float                  # upper bound on the master objective
-    feasible: bool                # chosen respects the cumulative ledger
-    repaired: bool                # a greedy downgrade was needed to reach feasibility
-    cash_short: bool              # CC_t < 0: already short before buying anything (§12.3)
-    cum_spend: np.ndarray         # (W,) cumulative outflow of `chosen`
+    lam: np.ndarray  # (W,) >= 0, heuristic ledger prices
+    payment_prices: np.ndarray  # Lambda_tau, suffix sums of lam
+    chosen: dict[str, Option]  # per-SKU argmax RC (may violate MOV/tiers: master decides)
+    bound: float  # upper bound on the master objective
+    feasible: bool  # chosen respects the cumulative ledger
+    repaired: bool  # a greedy downgrade was needed to reach feasibility
+    cash_short: bool  # CC_t < 0: already short before buying anything (§12.3)
+    cum_spend: np.ndarray  # (W,) cumulative outflow of `chosen`
 
 
 def choose_options(opts: Mapping[str, SkuOptions], payment_prices: np.ndarray) -> dict[str, Option]:
@@ -81,14 +86,12 @@ def _violation(opts: Mapping[str, SkuOptions], capacity: np.ndarray, lam: np.nda
     return float(cumulative_spend(chosen, capacity.size)[t] - capacity[t])
 
 
-def _bisect_week(
-    opts: Mapping[str, SkuOptions], capacity: np.ndarray, lam: np.ndarray, t: int, iters: int, tol: float
-) -> None:
+def _bisect_week(opts: Mapping[str, SkuOptions], capacity: np.ndarray, lam: np.ndarray, t: int, iters: int, tol: float) -> None:
     """Raise lam[t] until week t is feasible. Monotone in lam[t], so bisection brackets the price."""
     lo = float(lam[t])  # violating
     hi = max(1.0, 2.0 * lo)
     trial = lam.copy()
-    for _ in range(60):        # pragma: no branch   (_bisect_week hi-growth)
+    for _ in range(60):  # pragma: no branch   (_bisect_week hi-growth)
         trial[t] = hi
         if _violation(opts, capacity, trial, t) <= tol:
             break
@@ -162,10 +165,16 @@ def price_cash(
     if ledger.is_short:
         chosen = {k: opts[k].options[0] for k in sorted(opts)}  # null first by construction
         return LagrangianPrice(
-            lam, payment_prices(lam), chosen, lagrangian_bound(opts, capacity, lam),
-            False, False, True, cumulative_spend(chosen, W),
+            lam,
+            payment_prices(lam),
+            chosen,
+            lagrangian_bound(opts, capacity, lam),
+            False,
+            False,
+            True,
+            cumulative_spend(chosen, W),
         )
-    for _ in range(sweeps):    # pragma: no branch   (price_cash)
+    for _ in range(sweeps):  # pragma: no branch   (price_cash)
         touched = False
         for t in range(W):
             if _violation(opts, capacity, lam, t) > tol:
@@ -179,8 +188,14 @@ def price_cash(
     if not is_feasible(ledger, list(chosen.values()), tol=tol):
         chosen, repaired = repair(opts, ledger, chosen)
     return LagrangianPrice(
-        lam, big, chosen, lagrangian_bound(opts, capacity, lam),
-        is_feasible(ledger, list(chosen.values()), tol=1e-6), repaired, False, cumulative_spend(chosen, W),
+        lam,
+        big,
+        chosen,
+        lagrangian_bound(opts, capacity, lam),
+        is_feasible(ledger, list(chosen.values()), tol=1e-6),
+        repaired,
+        False,
+        cumulative_spend(chosen, W),
     )
 
 

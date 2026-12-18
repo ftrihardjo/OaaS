@@ -462,10 +462,11 @@ def _wiring_tables(chosen: set[str]) -> str:
     """The modules outside ``src/modules`` whose tables belong on ``Base.metadata``."""
     docstring = '"""Modules outside ``src/modules`` that declare tables on ``Base.metadata``."""\n\n'
     modules = ['"src.infrastructure.auth.store"'] if "accounts" in chosen else []
-    if "planning" in chosen:
-        modules.append('"src.modules.planning.models"')
+    modules.append('"src.modules.evaluation.models"')
     if "ingest" in chosen:
         modules.append('"src.modules.ingest.models"')
+    if "planning" in chosen:
+        modules.append('"src.modules.planning.models"')
     listed = f"({modules[0]},)" if modules else "()"
     if len(modules) > 1:
         listed = "(" + ", ".join(modules) + ",)"

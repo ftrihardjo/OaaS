@@ -132,12 +132,19 @@ def solve_inline(
 ) -> PlanResult:
     """Build + solve + duals in THIS process. Tests and the CLI use it; production uses run_solve."""
     h = input_hash or snapshot_hash(
-        opts, suppliers, ledger, scenario_weights,
-        build_kwargs=build_kwargs, model_version=model_version, scenario_seed=scenario_seed,
+        opts,
+        suppliers,
+        ledger,
+        scenario_weights,
+        build_kwargs=build_kwargs,
+        model_version=model_version,
+        scenario_seed=scenario_seed,
     )
     if ledger.is_short:  # §12.3: report the shortfall, do not return "infeasible"
         return PlanResult(
-            PlanStatus.CASH_SHORT, input_hash=h, model_version=model_version,
+            PlanStatus.CASH_SHORT,
+            input_hash=h,
+            model_version=model_version,
             diagnostics=(f"cash already short in weeks {ledger.shortfall_weeks}; no plan computed",),
         )
     model = build_master(opts, suppliers, ledger, np.asarray(scenario_weights, dtype=float), **(build_kwargs or {}))
@@ -191,7 +198,10 @@ def _child_main(q: Any, payload: dict[str, Any]) -> None:
 def _no_message_result(exitcode: int | None, h: str, model_version: str, wall: float) -> PlanResult:
     status = PlanStatus.MEMORY_CAP if exitcode == -9 else PlanStatus.ERROR
     return PlanResult(
-        status, input_hash=h, model_version=model_version, wall_seconds=wall,
+        status,
+        input_hash=h,
+        model_version=model_version,
+        wall_seconds=wall,
         diagnostics=(f"child exited with code {exitcode} without reporting a result",),
     )
 
@@ -239,7 +249,9 @@ def _resolve(proc: Any, msg: Any, h: str, model_version: str, wall: float, fence
     if proc.is_alive():
         _terminate(proc)
         return PlanResult(
-            PlanStatus.KILLED, input_hash=h, model_version=model_version,
+            PlanStatus.KILLED,
+            input_hash=h,
+            model_version=model_version,
             wall_seconds=time.perf_counter() - t0,
             diagnostics=(f"hard fence of {fence:.3f}s exceeded; child terminated",),
         )
@@ -264,19 +276,34 @@ def run_solve(
     """Solve in a spawned subprocess under a hard fence. Never raises on solver failure: the status
     and diagnostics carry the outcome. Cash-short ledgers return CASH_SHORT without spawning."""
     h = snapshot_hash(
-        opts, suppliers, ledger, scenario_weights,
-        build_kwargs=build_kwargs, model_version=model_version, scenario_seed=scenario_seed,
+        opts,
+        suppliers,
+        ledger,
+        scenario_weights,
+        build_kwargs=build_kwargs,
+        model_version=model_version,
+        scenario_seed=scenario_seed,
     )
     if ledger.is_short:
         return PlanResult(
-            PlanStatus.CASH_SHORT, input_hash=h, model_version=model_version,
+            PlanStatus.CASH_SHORT,
+            input_hash=h,
+            model_version=model_version,
             diagnostics=(f"cash already short in weeks {ledger.shortfall_weeks}; no plan computed",),
         )
     payload: dict[str, Any] = dict(
-        opts=dict(opts), suppliers=dict(suppliers), ledger=ledger,
+        opts=dict(opts),
+        suppliers=dict(suppliers),
+        ledger=ledger,
         scenario_weights=np.asarray(scenario_weights, dtype=float),
-        build_kwargs=dict(build_kwargs or {}), time_limit=time_limit, gap=gap, with_duals=with_duals,
-        input_hash=h, model_version=model_version, scenario_seed=scenario_seed, mem_cap_mb=mem_cap_mb,
+        build_kwargs=dict(build_kwargs or {}),
+        time_limit=time_limit,
+        gap=gap,
+        with_duals=with_duals,
+        input_hash=h,
+        model_version=model_version,
+        scenario_seed=scenario_seed,
+        mem_cap_mb=mem_cap_mb,
     )
     ctx = multiprocessing.get_context("spawn")
     q = ctx.Queue()

@@ -36,9 +36,7 @@ async def import_csv(
     source_name: str | None = Query(default=None, max_length=255),
 ) -> dict[str, Any]:
     try:
-        run = await import_service.persist_csv_import(
-            db, tenant_id, kind=kind, text=content, source_name=source_name
-        )
+        run = await import_service.persist_csv_import(db, tenant_id, kind=kind, text=content, source_name=source_name)
     except import_service.UnsupportedImportKindError as error:
         raise HTTPException(
             status_code=422,

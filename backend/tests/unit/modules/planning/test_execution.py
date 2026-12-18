@@ -5,6 +5,7 @@ import pytest
 
 from src.engine.contracts import CashInputs, PriceTier, SkuEconomics, SkuSupply, SupplierTerms
 from src.engine.forecast import baseline_forecast
+from src.engine.imports import Fallback, GateResult, GateState
 from src.engine.milp.runner import solve_inline
 from src.engine.synth import lognormal_qf
 from src.modules.planning import execution
@@ -21,6 +22,7 @@ def _inputs() -> execution._ExecutionInputs:
         supply={"A": SkuSupply("A", "S1", moq=1, case_pack=1)},
         suppliers={"S1": SupplierTerms("S1", tiers=(PriceTier(0, 0),), lead_time=lognormal_qf(3, 1))},
         forecasts={"A": baseline_forecast([2.0] * 21, 28)},
+        gates={"A": GateResult(GateState.READY, (), Fallback.NONE)},
         action_constraints={("A", "L1"): (1, 1)},
         cash=CashInputs(1000, 0, np.zeros(4), np.zeros(4)),
         horizon_weeks=4,

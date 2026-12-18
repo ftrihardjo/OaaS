@@ -21,6 +21,7 @@ MIN_HISTORY_DAYS = 56  # 8 weeks: the blueprint §4.1 new-SKU cutoff
 class GateState(StrEnum):
     READY = "ready"
     INSUFFICIENT_HISTORY = "insufficient_history"
+    STOCKOUT_CONTAMINATED = "stockout_contaminated"
     MISSING_COST = "missing_cost"
     MISSING_SUPPLIER = "missing_supplier"
     MISSING_LEAD_TIME = "missing_lead_time"
@@ -30,8 +31,8 @@ class GateState(StrEnum):
 
 class Fallback(StrEnum):
     NONE = "none"
-    PRIOR_WIDE = "prior_wide_quantiles"        # new SKU: category/price-band prior, wide quantiles, flagged
-    SKIP = "skip_no_recommendation"          # hard blocker: cannot price the SKU honestly
+    PRIOR_WIDE = "prior_wide_quantiles"  # new SKU: category/price-band prior, wide quantiles, flagged
+    SKIP = "skip_no_recommendation"  # hard blocker: cannot price the SKU honestly
     RULE_ZERO = "rule_zero_with_revive_check"  # discontinued / out of season
 
 
@@ -55,6 +56,7 @@ def gate_sku(
     case_pack: int,
     lead_time_days: float | None,
     discontinued: bool = False,
+    stockout_contaminated: bool = False,
 ) -> GateResult:
     """Decide whether a SKU-location can be planned, and the conservative fallback if not.
 
@@ -71,6 +73,12 @@ def gate_sku(
         return GateResult(GateState.INVALID_PACK, ("case_pack must be >= 1 and moq >= 0",), Fallback.SKIP)
     if discontinued:
         return GateResult(GateState.DISCONTINUED, ("discontinued or out of season",), Fallback.RULE_ZERO)
+    if stockout_contaminated:
+        return GateResult(
+            GateState.STOCKOUT_CONTAMINATED,
+            ("demand history contains stockout periods",),
+            Fallback.PRIOR_WIDE,
+        )
     if history_days < MIN_HISTORY_DAYS:
         return GateResult(
             GateState.INSUFFICIENT_HISTORY,

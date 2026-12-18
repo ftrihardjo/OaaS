@@ -54,9 +54,7 @@ def test_export_skips_proposed_actions_until_they_are_approved_or_edited():
         {"supplier": "S1", "sku": "EDITED", "qty": 6, "spend": 60.0, "review_state": "edited"},
     ]
 
-    text = purchase_order_csv(
-        [row | {"is_no_order": row.get("review_state") not in {"approved", "edited"}} for row in rows]
-    )
+    text = purchase_order_csv([row | {"is_no_order": row.get("review_state") not in {"approved", "edited"}} for row in rows])
 
     assert "PROPOSED" not in text
     assert "APPROVED" in text

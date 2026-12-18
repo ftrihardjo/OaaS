@@ -163,6 +163,7 @@ def test_import_models_imports_every_module_the_wiring_lists(monkeypatch):
     assert set(registry.TABLE_MODULES) <= set(imported)
     assert registry.TABLE_MODULES == (
         "src.infrastructure.auth.store",
+        "src.modules.evaluation.models",
         "src.modules.ingest.models",
         "src.modules.planning.models",
     )

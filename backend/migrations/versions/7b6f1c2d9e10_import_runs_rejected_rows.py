@@ -43,7 +43,12 @@ def upgrade() -> None:
         sa.Column("tenant_id", sa.UUID(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(["import_run_id"], ["import_runs.id"], ondelete="CASCADE", name=op.f("fk_import_rejected_rows_import_run_id")),
+        sa.ForeignKeyConstraint(
+            ["import_run_id"],
+            ["import_runs.id"],
+            ondelete="CASCADE",
+            name=op.f("fk_import_rejected_rows_import_run_id"),
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_import_rejected_rows")),
     )
     op.create_index("ix_import_rejected_rows_tenant_id", "import_rejected_rows", ["tenant_id"])

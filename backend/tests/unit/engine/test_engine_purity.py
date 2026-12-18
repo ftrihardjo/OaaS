@@ -4,8 +4,20 @@ import ast
 from pathlib import Path
 
 FORBIDDEN = {
-    "fastapi", "starlette", "sqlalchemy", "sqlmodel", "redis", "taskiq", "pydantic",
-    "httpx", "alembic", "fastcrud", "crudauth", "aiomcache", "asyncpg", "sqladmin",
+    "fastapi",
+    "starlette",
+    "sqlalchemy",
+    "sqlmodel",
+    "redis",
+    "taskiq",
+    "pydantic",
+    "httpx",
+    "alembic",
+    "fastcrud",
+    "crudauth",
+    "aiomcache",
+    "asyncpg",
+    "sqladmin",
 }
 ENGINE = Path(__file__).resolve().parents[3] / "src" / "engine"
 

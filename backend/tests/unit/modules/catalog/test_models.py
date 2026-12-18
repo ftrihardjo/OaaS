@@ -14,9 +14,16 @@ from src.modules.catalog.mapping import (
 )
 
 CATALOG_TABLES = {
-    "locations", "skus", "suppliers", "supplier_skus", "supplier_price_breaks",
-    "supplier_order_tiers", "cash_budgets", "inventory_snapshots",
-    "purchase_orders", "purchase_order_lines",
+    "locations",
+    "skus",
+    "suppliers",
+    "supplier_skus",
+    "supplier_price_breaks",
+    "supplier_order_tiers",
+    "cash_budgets",
+    "inventory_snapshots",
+    "purchase_orders",
+    "purchase_order_lines",
 }
 TENANT = uuid.uuid4()
 

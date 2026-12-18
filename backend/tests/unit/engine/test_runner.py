@@ -61,9 +61,7 @@ def test_hash_is_canonical_and_sensitive(case):
     bumped = dict(opts)
     bumped["A"] = SkuOptions("A", (replace(so.options[0], value=so.options[0].value + 1.0), *so.options[1:]), so.cap)
     assert snapshot_hash(bumped, sup, led, w) != h0
-    tighter = CashLedger(
-        led.capacity + 1.0, led.receipts_q, led.payables_cum, led.opening_cash, led.min_balance, led.kappa
-    )
+    tighter = CashLedger(led.capacity + 1.0, led.receipts_q, led.payables_cum, led.opening_cash, led.min_balance, led.kappa)
     assert snapshot_hash(opts, sup, tighter, w) != h0
     sup2 = dict(sup)
     sup2["S1"] = replace(sup["S1"], tiers=(PriceTier(0.0, 0.0), PriceTier(2500.0, 0.05)))

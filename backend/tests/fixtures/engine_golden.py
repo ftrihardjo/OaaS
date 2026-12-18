@@ -34,11 +34,17 @@ def golden_merchant(threshold: float) -> SyntheticMerchant:
     supply = {"A": SkuSupply("A", "S1", 1, 1), "B": SkuSupply("B", "S1", 1, 1), "C": SkuSupply("C", "S2", 1, 1)}
     suppliers = {
         "S1": SupplierTerms(
-            "S1", mov=0.0, payment_term_weeks=0, lead_time=lognormal_qf(5, 1.5),
+            "S1",
+            mov=0.0,
+            payment_term_weeks=0,
+            lead_time=lognormal_qf(5, 1.5),
             tiers=(PriceTier(0.0, 0.0), PriceTier(float(threshold), 0.06)),
         ),
         "S2": SupplierTerms(
-            "S2", mov=0.0, payment_term_weeks=1, lead_time=lognormal_qf(7, 2),
+            "S2",
+            mov=0.0,
+            payment_term_weeks=1,
+            lead_time=lognormal_qf(7, 2),
             tiers=(PriceTier(0.0, 0.0), PriceTier(1e9, 0.10)),
         ),
     }
@@ -52,8 +58,15 @@ def golden_instance(threshold: float):
     m = golden_merchant(threshold)
     scn = m.make_scenarios(n_scenarios=64, seed=7)
     opts = generate_options(
-        scn, m.economics, m.supply, m.suppliers, weeks=WEEKS, review_days=m.review_days,
-        max_points=79, storage_cap=78, unit_volume=1.0,
+        scn,
+        m.economics,
+        m.supply,
+        m.suppliers,
+        weeks=WEEKS,
+        review_days=m.review_days,
+        max_points=79,
+        storage_cap=78,
+        unit_volume=1.0,
     )
     led = build_ledger(m.cash)  # deterministic bridge: no receipts -> CC = (700, 850, 1000, 1150)
     return opts, m.suppliers, led, scn.weights
@@ -77,8 +90,7 @@ def freeze() -> dict:
             "objective": round(plan.objective, 6),
             "lp_objective": round(plan.lp_objective, 6),
             "lam": [round(float(x), 6) for x in plan.cash_duals],
-            "chosen": {k: {"qty": o.qty, "tier": o.tier, "supplier": o.supplier}
-                       for k, o in sorted(plan.chosen.items())},
+            "chosen": {k: {"qty": o.qty, "tier": o.tier, "supplier": o.supplier} for k, o in sorted(plan.chosen.items())},
             "qual_s1": round(_qual_by_supplier(plan).get("S1", 0.0), 6),
         }
     opts, sup, led, w = golden_instance(900.0)
@@ -87,6 +99,7 @@ def freeze() -> dict:
         "objective": round(loose.objective, 6),
         "qual_s1": round(_qual_by_supplier(loose).get("S1", 0.0), 6),
     }
+
     # early-payment golden: X pays 90 now (10% off 100) or 100 in week 1; Y and Z fill week-0 cash;
     # W is the marginal unfunded use, so lambda_0 = 0.5 exactly and the exact rule rejects the discount.
     def opt(k, v, cash):

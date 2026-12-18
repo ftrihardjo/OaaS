@@ -3,6 +3,7 @@
 Revision ID: catalog_rls
 Revises: 17b5484710dd
 """
+
 from collections.abc import Sequence
 
 from alembic import op
@@ -14,10 +15,18 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 TABLES = [
-    "locations", "skus", "suppliers", "supplier_skus", "supplier_price_breaks",
-    "supplier_order_tiers", "cash_budgets", "inventory_snapshots",
-    "purchase_orders", "purchase_order_lines",
+    "locations",
+    "skus",
+    "suppliers",
+    "supplier_skus",
+    "supplier_price_breaks",
+    "supplier_order_tiers",
+    "cash_budgets",
+    "inventory_snapshots",
+    "purchase_orders",
+    "purchase_order_lines",
 ]
+
 
 def upgrade() -> None:
     for t in TABLES:
@@ -28,6 +37,7 @@ def upgrade() -> None:
             f"USING (tenant_id = current_setting('app.tenant_id')::uuid) "
             f"WITH CHECK (tenant_id = current_setting('app.tenant_id')::uuid)"
         )
+
 
 def downgrade() -> None:
     for t in TABLES:

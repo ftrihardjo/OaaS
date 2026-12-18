@@ -87,9 +87,10 @@ async def test_concurrent_decisions_are_serialized_and_both_audited(test_db_engi
     else:
         assert action.edited_qty is None
         assert action.rejection_reason == "cash changed"
-    assert [event.event for event in events] == ["approve", "reject"] or [
-        event.event for event in events
-    ] == ["reject", "approve"]
+    assert [event.event for event in events] == ["approve", "reject"] or [event.event for event in events] == [
+        "reject",
+        "approve",
+    ]
     assert {event.actor for event in events} == {"approve-actor", "reject-actor"}
 
 

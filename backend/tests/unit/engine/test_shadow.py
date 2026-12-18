@@ -4,7 +4,6 @@ import pytest
 from src.engine.evaluation import EvaluationConfig
 from src.engine.forecast import ForecastResult, classify_demand, naive_forecast
 from src.engine.shadow import simulate_replenishment, simulate_shadow_dataset
-from src.engine.evaluation import EvaluationConfig
 
 
 def test_shadow_rejects_misaligned_windows():
@@ -12,9 +11,14 @@ def test_shadow_rejects_misaligned_windows():
         simulate_replenishment([1, 2, 3], [1, 2])
 
 
-@pytest.mark.parametrize("kwargs", [
-    {"initial_inventory": -1.0}, {"unit_cost": -1.0}, {"unit_margin": -1.0},
-])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"initial_inventory": -1.0},
+        {"unit_cost": -1.0},
+        {"unit_margin": -1.0},
+    ],
+)
 def test_shadow_rejects_negative_parameters(kwargs):
     with pytest.raises(ValueError):
         simulate_replenishment([1, 2], [1, 2], **kwargs)
@@ -27,8 +31,8 @@ def test_shadow_dataset_requires_a_series():
 
 def test_shadow_dataset_requires_a_complete_origin():
     with pytest.raises(ValueError, match="complete rolling-origin"):
-        simulate_shadow_dataset({("A", "L1"): [1.0, 2.0]}, ("c", None), ("b", None),
-                                EvaluationConfig(horizon=2, min_train=5))
+        simulate_shadow_dataset({("A", "L1"): [1.0, 2.0]}, ("c", None), ("b", None), EvaluationConfig(horizon=2, min_train=5))
+
 
 def constant_result(train, horizon):
     point = np.full(horizon, float(train[-1]))

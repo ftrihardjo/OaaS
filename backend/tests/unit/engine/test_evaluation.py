@@ -23,12 +23,14 @@ MEAN_FIELDS = tuple(f.name for f in fields(ForecastMetrics) if f.name not in NON
 # Deliberately unequal lengths (4, 2, 3) and very different error levels, so an unweighted
 # mean of means would give a different answer from the pooled mean.
 BLOCKS = [
-    (np.array([5.0, 5.0, 5.0, 5.0]), np.array([4.0, 6.0, 5.0, 5.0]),
-     np.array([3.0, 4.0, 4.0, 4.0]), np.array([7.0, 8.0, 7.0, 7.0])),
-    (np.array([0.0, 9.0]), np.array([2.0, 3.0]),
-     np.array([0.0, 0.0]), np.array([5.0, 6.0])),
-    (np.array([1.0, 2.0, 7.0]), np.array([1.0, 1.0, 1.0]),
-     np.array([0.0, 0.0, 0.0]), np.array([3.0, 3.0, 3.0])),
+    (
+        np.array([5.0, 5.0, 5.0, 5.0]),
+        np.array([4.0, 6.0, 5.0, 5.0]),
+        np.array([3.0, 4.0, 4.0, 4.0]),
+        np.array([7.0, 8.0, 7.0, 7.0]),
+    ),
+    (np.array([0.0, 9.0]), np.array([2.0, 3.0]), np.array([0.0, 0.0]), np.array([5.0, 6.0])),
+    (np.array([1.0, 2.0, 7.0]), np.array([1.0, 1.0, 1.0]), np.array([0.0, 0.0, 0.0]), np.array([3.0, 3.0, 3.0])),
 ]
 
 
@@ -60,20 +62,25 @@ def _fr(point, lower, upper):
 def test_metric_fields_are_the_documented_set():
     """Pinned literally, not derived: adding a field forces a decision about whether it is a mean."""
     assert {f.name for f in fields(ForecastMetrics)} == {
-        "model_name", "pinball", "coverage", "mae", "bias",
-        "n_origins", "n_observations", "level",
+        "model_name",
+        "pinball",
+        "coverage",
+        "mae",
+        "bias",
+        "n_origins",
+        "n_observations",
+        "level",
     }
 
 
 def test_weighted_mean_of_means_equals_the_pooled_mean_for_every_mean_field():
     """The identity evaluate_dataset relies on. If a new metric is not a mean, this fails."""
-    per = [
-        aggregate_metrics(y, p, lo, hi, model_name="m", level=0.9, n_origins=1)
-        for y, p, lo, hi in BLOCKS
-    ]
+    per = [aggregate_metrics(y, p, lo, hi, model_name="m", level=0.9, n_origins=1) for y, p, lo, hi in BLOCKS]
     pooled = aggregate_metrics(
         *(np.concatenate([b[i] for b in BLOCKS]) for i in range(4)),
-        model_name="m", level=0.9, n_origins=len(BLOCKS),
+        model_name="m",
+        level=0.9,
+        n_origins=len(BLOCKS),
     )
     total = sum(m.n_observations for m in per)
     assert pooled.n_observations == total
@@ -90,7 +97,7 @@ def test_dataset_aggregate_is_the_pooled_mean_not_a_mean_of_means():
     """Unequal lengths and error levels: A contributes 18 observations of zero error, B 2 of large
     error, so weighting by observations differs from weighting by series."""
     series = {
-        ("A", "L1"): [5.0] * 14,                      # 9 origins, 18 observations, no error
+        ("A", "L1"): [5.0] * 14,  # 9 origins, 18 observations, no error
         ("B", "L1"): [0.0, 9.0, 1.0, 8.0, 2.0, 7.0],  # 1 origin, 2 observations, large error
     }
     config = EvaluationConfig(horizon=2, min_train=4)
@@ -110,33 +117,37 @@ def test_dataset_aggregate_is_the_pooled_mean_not_a_mean_of_means():
 # ---------------------------------------------------------------- configuration and shape guards
 
 
-@pytest.mark.parametrize("kwargs", [
-    {"horizon": 0, "min_train": 5},
-    {"horizon": 2, "min_train": 0},
-    {"horizon": 2, "min_train": 5, "step": 0},
-    {"horizon": 2, "min_train": 5, "level": 0.0},
-    {"horizon": 2, "min_train": 5, "level": 1.0},
-])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"horizon": 0, "min_train": 5},
+        {"horizon": 2, "min_train": 0},
+        {"horizon": 2, "min_train": 5, "step": 0},
+        {"horizon": 2, "min_train": 5, "level": 0.0},
+        {"horizon": 2, "min_train": 5, "level": 1.0},
+    ],
+)
 def test_config_rejects_invalid_parameters(kwargs):
     with pytest.raises(ValueError):
         EvaluationConfig(**kwargs)
 
 
 def test_metrics_as_dict_is_the_persisted_shape():
-    m = aggregate_metrics([1.0, 2.0], [1.0, 2.0], [0.0, 1.0], [2.0, 3.0],
-                          model_name="naive", level=0.9, n_origins=1)
+    m = aggregate_metrics([1.0, 2.0], [1.0, 2.0], [0.0, 1.0], [2.0, 3.0], model_name="naive", level=0.9, n_origins=1)
     d = m.as_dict()
     assert d["model_name"] == "naive" and d["n_observations"] == 2 and d["n_origins"] == 1
-    assert set(d) == {"model_name", "pinball", "coverage", "mae", "bias",
-                      "n_origins", "n_observations", "level"}
+    assert set(d) == {"model_name", "pinball", "coverage", "mae", "bias", "n_origins", "n_observations", "level"}
 
 
-@pytest.mark.parametrize("result", [
-    _fr([1, 2], [0, 0], [2, 2]),                      # wrong length for horizon 3
-    _fr([1, float("nan"), 1], [0, 0, 0], [2, 2, 2]),  # non-finite
-    _fr([-1, 1, 1], [0, 0, 0], [2, 2, 2]),            # negative
-    _fr([1, 1, 1], [2, 2, 2], [1, 1, 1]),             # lower above upper
-])
+@pytest.mark.parametrize(
+    "result",
+    [
+        _fr([1, 2], [0, 0], [2, 2]),  # wrong length for horizon 3
+        _fr([1, float("nan"), 1], [0, 0, 0], [2, 2, 2]),  # non-finite
+        _fr([-1, 1, 1], [0, 0, 0], [2, 2, 2]),  # negative
+        _fr([1, 1, 1], [2, 2, 2], [1, 1, 1]),  # lower above upper
+    ],
+)
 def test_validate_forecast_rejects_bad_results(result):
     with pytest.raises(ValueError):
         _validate_forecast(result, 3)
@@ -177,7 +188,7 @@ def test_evaluation_never_passes_future_values_to_forecaster():
     def forecast(train, horizon):
         seen_lengths.append(len(train))
         assert np.array_equal(train, series[: len(train)])
-        assert not np.any(np.isin(train, series[len(train):]))
+        assert not np.any(np.isin(train, series[len(train) :]))
         return naive_result(train, horizon)
 
     metrics = evaluate_series(series, forecast, EvaluationConfig(horizon=2, min_train=5), model_name="test")

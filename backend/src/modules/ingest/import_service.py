@@ -86,13 +86,9 @@ async def persist_csv_import(
     return run
 
 
-async def _find_or_create(
-    session: AsyncSession, model: type, *, defaults: dict[str, Any] | None = None, **filters: Any
-) -> Any:
+async def _find_or_create(session: AsyncSession, model: type, *, defaults: dict[str, Any] | None = None, **filters: Any) -> Any:
     model_type = cast(Any, model)
-    row = await session.scalar(
-        select(model_type).where(*(getattr(model_type, key) == value for key, value in filters.items()))
-    )
+    row = await session.scalar(select(model_type).where(*(getattr(model_type, key) == value for key, value in filters.items())))
     if row is None:
         tenant_id = filters.pop("tenant_id", None)
         row = model(**filters, **(defaults or {}))
@@ -134,7 +130,13 @@ async def _apply_skus(session: AsyncSession, tenant_id: UUID, rows: list[dict[st
         )
         sku.name = row["sku"]
         for field in (
-            "price", "unit_cost", "leftover_value", "holding_cost", "lost_sale_penalty", "disposal_cost", "discontinued"
+            "price",
+            "unit_cost",
+            "leftover_value",
+            "holding_cost",
+            "lost_sale_penalty",
+            "disposal_cost",
+            "discontinued",
         ):
             if field in row:
                 setattr(sku, field, row[field])

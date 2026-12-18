@@ -73,9 +73,7 @@ async def count_visible(connection: AsyncConnection) -> int:
 
 
 async def read_code(connection: AsyncConnection, sku_id: int) -> str | None:
-    result = await connection.execute(
-        text("SELECT code FROM skus WHERE id = :sku_id"), {"sku_id": sku_id}
-    )
+    result = await connection.execute(text("SELECT code FROM skus WHERE id = :sku_id"), {"sku_id": sku_id})
     return result.scalar_one_or_none()
 
 
@@ -147,13 +145,9 @@ async def verify(database_url: str) -> None:
 
         # Transaction-local configuration must not leak through the pool.
         async with transaction(engine) as connection_without_context:
-            setting = await connection_without_context.execute(
-                text("SELECT current_setting('app.tenant_id', true)")
-            )
+            setting = await connection_without_context.execute(text("SELECT current_setting('app.tenant_id', true)"))
             setting_value = setting.scalar_one_or_none()
-            assert setting_value in (None, ""), (
-                f"tenant context leaked through the pool: {setting_value!r}"
-            )
+            assert setting_value in (None, ""), f"tenant context leaked through the pool: {setting_value!r}"
             try:
                 await count_visible(connection_without_context)
             except DBAPIError:

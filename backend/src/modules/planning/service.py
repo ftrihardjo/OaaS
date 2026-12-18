@@ -181,21 +181,25 @@ async def export_plan(session: AsyncSession, tenant_id: uuid_pkg.UUID, plan_run_
             select(PlanAction).where(PlanAction.tenant_id == tenant_id, PlanAction.plan_run_id == plan_run_id)
         )
     ).all()
-    return purchase_order_csv(
-        [
+    export_rows = []
+    for row in rows:
+        quantity = row.edited_qty if row.edited_qty is not None else row.qty
+        unit_cost = float(row.spend) / row.qty if row.qty else 0.0
+        export_rows.append(
             {
-                "supplier": r.supplier_code,
-                "sku": r.sku_code,
-                "location": r.location_code,
-                "qty": r.edited_qty if r.edited_qty is not None else r.qty,
-                "tier": r.tier,
-                "spend": r.spend,
-                "cash_by_week": r.cash_by_week,
-                "is_no_order": r.is_no_order or r.review_state not in {"approved", "edited"},
+                "supplier": row.supplier_code,
+                "sku": row.sku_code,
+                "location": row.location_code,
+                "qty": quantity,
+                "tier": row.tier,
+                # A merchant edit is not re-solved in P0. Preserve the
+                # solver unit economics and recompute the operational line.
+                "spend": unit_cost * quantity,
+                "cash_by_week": row.cash_by_week,
+                "is_no_order": row.is_no_order or row.review_state not in {"approved", "edited"},
             }
-            for r in rows
-        ]
-    )
+        )
+    return purchase_order_csv(export_rows)
 
 
 async def list_runs(session: AsyncSession, tenant_id: uuid_pkg.UUID, *, offset: int, limit: int) -> list[PlanRun]:

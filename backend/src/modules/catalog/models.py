@@ -126,7 +126,7 @@ class PurchaseOrder(Base, TenantMixin, TimestampMixin, SoftDeleteMixin):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True, init=False)
     supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), nullable=False)
     location_id: Mapped[int] = mapped_column(ForeignKey("locations.id"), nullable=False)
-    ordered_at: Mapped[date] = mapped_column(Date, nullable=False)          # required, before defaults
+    ordered_at: Mapped[date] = mapped_column(Date, nullable=False)  # required, before defaults
     status: Mapped[str] = mapped_column(String(32), default="draft")
     expected_at: Mapped[date | None] = mapped_column(Date, default=None)
     external_ref: Mapped[str | None] = mapped_column(String(128), default=None)

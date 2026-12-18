@@ -39,11 +39,7 @@ def _reason(option, gate_state, gate_reasons, reduced_cost, protection_demand, i
     if gate_state != "ready":
         return "; ".join(gate_reasons) or f"routed to review: {gate_state}"
     if option.is_null:
-        if (
-            protection_demand is not None
-            and inventory_position is not None
-            and inventory_position >= protection_demand
-        ):
+        if protection_demand is not None and inventory_position is not None and inventory_position >= protection_demand:
             return "on hand plus open orders already cover the protection period"
         if reduced_cost is not None and reduced_cost <= 0.0:
             return "no quantity earns its cash price this week"

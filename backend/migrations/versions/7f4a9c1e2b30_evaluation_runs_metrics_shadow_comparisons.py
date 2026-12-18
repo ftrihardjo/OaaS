@@ -59,7 +59,11 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["evaluation_run_id"], ["evaluation_runs.id"], name=op.f("fk_evaluation_metrics_run_id")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_evaluation_metrics")),
         sa.UniqueConstraint(
-            "tenant_id", "evaluation_run_id", "sku_code", "location_code", "model_name",
+            "tenant_id",
+            "evaluation_run_id",
+            "sku_code",
+            "location_code",
+            "model_name",
             name=op.f("uq_evaluation_metrics_series_model"),
         ),
     )
@@ -84,7 +88,11 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["evaluation_run_id"], ["evaluation_runs.id"], name=op.f("fk_shadow_comparisons_run_id")),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_shadow_plan_comparisons")),
         sa.UniqueConstraint(
-            "tenant_id", "evaluation_run_id", "cutoff", "sku_code", "location_code",
+            "tenant_id",
+            "evaluation_run_id",
+            "cutoff",
+            "sku_code",
+            "location_code",
             name=op.f("uq_shadow_comparisons_cutoff_series"),
         ),
     )

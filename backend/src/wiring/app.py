@@ -36,8 +36,8 @@ ROUTER_MOUNTS: tuple[RouterMount, ...] = (
     RouterMount(rate_limits_router, "/rate-limits", throttled=True),
     RouterMount(auth_router, "/auth", throttled=False),
     RouterMount(api_keys_router, "/api-keys", throttled=True),
-    RouterMount(ingest_router, "", throttled=True),
     RouterMount(planning_router, "", throttled=True),
+    RouterMount(ingest_router, "", throttled=True),
     RouterMount(permissions_router, "/permissions", throttled=True),
     RouterMount(roles_router, "/roles", throttled=True),
 )
