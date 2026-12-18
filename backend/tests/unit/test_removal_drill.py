@@ -247,12 +247,12 @@ def test_a_rebuild_leaves_the_composition_root_as_it_is(tmp_path):
 
     rebuilt = project / "backend/src/interfaces/main.py"
 
-    assert rebuilt.read_text() == (BACKEND_ROOT / "src/interfaces/main.py").read_text()
+    assert rebuilt.read_text(encoding="utf-8") == (BACKEND_ROOT / "src/interfaces/main.py").read_text(encoding="utf-8")
 
 
 def test_the_tracing_recipe_wires_itself_outside_the_generated_wiring():
     """Written into ``INSTALLERS`` instead, it would fail the comparison above."""
-    recipe = TRACING_RECIPE.read_text()
+    recipe = TRACING_RECIPE.read_text(encoding="utf-8")
 
     assert "installers=(*INSTALLERS, tracing_install)" in recipe
     assert "INSTALLERS: tuple" not in recipe
