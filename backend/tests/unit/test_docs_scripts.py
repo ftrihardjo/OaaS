@@ -19,12 +19,12 @@ RUNNABLE = "__main__"
 
 
 def _runnable_scripts() -> list[str]:
-    return sorted(path.name for path in SCRIPTS.glob("*.py") if RUNNABLE in path.read_text())
+    return sorted(path.name for path in SCRIPTS.glob("*.py") if RUNNABLE in path.read_text(encoding="utf-8"))
 
 
 def _trees_drawing_the_scripts() -> list[str]:
     """Every fenced tree that draws the scripts directory: the backend's and the scripts' own."""
-    return [tree for tree in DRAWN_TREE.findall(STRUCTURE.read_text()) if "scripts/" in tree]
+    return [tree for tree in DRAWN_TREE.findall(STRUCTURE.read_text(encoding="utf-8")) if "scripts/" in tree]
 
 
 def test_every_tree_drawing_the_scripts_draws_every_one_a_reader_can_run():

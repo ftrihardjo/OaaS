@@ -1,12 +1,12 @@
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Path
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastcrud import PaginatedListResponse, compute_offset, paginated_response
 
 from ...infrastructure.auth.deps import CurrentUserDep
 from ...infrastructure.dependencies import AsyncSessionDep
-from ..common.pagination import ItemsPerPageDep, PageDep
+from ..common.pagination import MAX_INTEGER_ID, ItemsPerPageDep, PageDep
 from . import service
 from .dependencies import TenantIdDep
 from .execution import execute_plan
@@ -23,6 +23,9 @@ from .schemas import (
 from .ui import render_review_page
 
 router = APIRouter(prefix="/plans", tags=["Plans"])
+
+PlanRunIdDep = Annotated[int, Path(ge=1, le=MAX_INTEGER_ID, description="Plan run ID")]
+ActionIdDep = Annotated[int, Path(ge=1, le=MAX_INTEGER_ID, description="Plan action ID")]
 
 
 @router.post(
@@ -79,7 +82,7 @@ async def list_plan_runs(
     responses={404: {"description": "Plan run not found"}},
 )
 async def get_plan_run(
-    plan_run_id: int,
+    plan_run_id: PlanRunIdDep,
     db: AsyncSessionDep,
     _: CurrentUserDep,
     tenant_id: TenantIdDep,
@@ -101,7 +104,7 @@ async def get_plan_run(
     ),
 )
 async def list_plan_actions(
-    plan_run_id: int,
+    plan_run_id: PlanRunIdDep,
     db: AsyncSessionDep,
     _: CurrentUserDep,
     tenant_id: TenantIdDep,
@@ -126,7 +129,7 @@ async def list_plan_actions(
     ),
 )
 async def list_plan_forecasts(
-    plan_run_id: int,
+    plan_run_id: PlanRunIdDep,
     db: AsyncSessionDep,
     _: CurrentUserDep,
     tenant_id: TenantIdDep,
@@ -148,7 +151,7 @@ async def list_plan_forecasts(
     responses={404: {"description": "Plan run not found"}},
 )
 async def review_plan_page(
-    plan_run_id: int,
+    plan_run_id: PlanRunIdDep,
     db: AsyncSessionDep,
     _: CurrentUserDep,
     tenant_id: TenantIdDep,
@@ -182,8 +185,8 @@ async def review_plan_page(
     },
 )
 async def decide_plan_action(
-    plan_run_id: int,
-    action_id: int,
+    plan_run_id: PlanRunIdDep,
+    action_id: ActionIdDep,
     values: DecisionIn,
     db: AsyncSessionDep,
     principal: CurrentUserDep,
@@ -246,8 +249,8 @@ async def _apply_decision(
     summary="Approve the solver quantity for an action",
 )
 async def approve_plan_action(
-    plan_run_id: int,
-    action_id: int,
+    plan_run_id: PlanRunIdDep,
+    action_id: ActionIdDep,
     _: ApproveActionIn,
     db: AsyncSessionDep,
     principal: CurrentUserDep,
@@ -262,8 +265,8 @@ async def approve_plan_action(
     summary="Approve a merchant-edited action quantity",
 )
 async def edit_plan_action(
-    plan_run_id: int,
-    action_id: int,
+    plan_run_id: PlanRunIdDep,
+    action_id: ActionIdDep,
     values: EditActionIn,
     db: AsyncSessionDep,
     principal: CurrentUserDep,
@@ -286,8 +289,8 @@ async def edit_plan_action(
     summary="Reject an action with a merchant reason",
 )
 async def reject_plan_action(
-    plan_run_id: int,
-    action_id: int,
+    plan_run_id: PlanRunIdDep,
+    action_id: ActionIdDep,
     values: RejectActionIn,
     db: AsyncSessionDep,
     principal: CurrentUserDep,
@@ -311,7 +314,7 @@ async def reject_plan_action(
     responses={404: {"description": "Plan run not found"}},
 )
 async def export_plan_csv(
-    plan_run_id: int,
+    plan_run_id: PlanRunIdDep,
     db: AsyncSessionDep,
     _: CurrentUserDep,
     tenant_id: TenantIdDep,

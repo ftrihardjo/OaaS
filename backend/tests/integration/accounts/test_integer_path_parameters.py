@@ -55,7 +55,9 @@ def test_the_sweep_reads_an_integer_id_off_a_route():
 async def test_every_route_taking_a_row_id_refuses_one_the_column_cannot_hold(superuser_auth_client: AsyncClient, row_id: int):
     """Postgres refuses the query outright, so these answered 500 to anybody holding the permission."""
     for where, (method, url) in _requests_for(app, row_id).items():
-        answer = await superuser_auth_client.request(method, url)
+        answer = await superuser_auth_client.request(
+            method, url, headers={"X-Tenant-Id": "00000000-0000-0000-0000-000000000001"}
+        )
 
         assert answer.status_code == 422, f"{where}: {answer.status_code}"
 
@@ -67,6 +69,8 @@ async def test_the_largest_id_the_column_holds_still_reaches_the_lookup(superuse
         if method != "GET":
             continue
 
-        answer = await superuser_auth_client.request(method, url)
+        answer = await superuser_auth_client.request(
+            method, url, headers={"X-Tenant-Id": "00000000-0000-0000-0000-000000000001"}
+        )
 
         assert answer.status_code == 404, f"{where}: {answer.status_code}"

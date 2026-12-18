@@ -23,7 +23,7 @@ def _alembic(tmp_path: Path, *arguments: str) -> subprocess.CompletedProcess[str
 
     config = (
         (BACKEND / "alembic.ini")
-        .read_text()
+        .read_text(encoding="utf-8")
         .replace("script_location = %(here)s/migrations", f"script_location = {migrations}")
     )
     (tmp_path / "alembic.ini").write_text(config)

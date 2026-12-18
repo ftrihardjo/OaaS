@@ -20,7 +20,7 @@ from src.engine.options import SkuOptions
 from tests.fixtures.engine_golden import GOLDEN_PATH, golden_instance
 
 pytestmark = pytest.mark.solver
-GOLD = json.loads(GOLDEN_PATH.read_text())
+GOLD = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
 
 
 def _qual_s1(plan) -> float:

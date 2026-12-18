@@ -176,7 +176,8 @@ def test_stated_lead_time_is_inflated_by_the_bias(stated, bias):
     f = fit_from_stated(stated, bias=bias)
     assert f.source == "stated_prior" and f.shrinkage == 1.0
     assert f.mean_days == pytest.approx(stated * bias, rel=1e-9)
-    assert (f.mean_days > stated) == (bias > 1)
+    # Reconstructing a lognormal mean via exp(log(x)) can add a few ulps at bias == 1.
+    assert (f.mean_days > stated + 1e-12) == (bias > 1 + 1e-12)
 
 
 @pytest.mark.parametrize("stated,bias", [(0.0, 1.25), (-1.0, 1.25), (10.0, 0.0), (10.0, -1.0)])

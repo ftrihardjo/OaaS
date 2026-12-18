@@ -7,7 +7,9 @@ the value it set, ``ENVIRONMENT=pytest``, is not one the settings accept.
 import tomllib
 from pathlib import Path
 
-CONFIG = tomllib.loads((Path(__file__).resolve().parents[2] / "pyproject.toml").read_text())["tool"]["pytest"]["ini_options"]
+CONFIG = tomllib.loads((Path(__file__).resolve().parents[2] / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["pytest"][
+    "ini_options"
+]
 
 
 def test_no_environment_is_forced_on_the_suite():

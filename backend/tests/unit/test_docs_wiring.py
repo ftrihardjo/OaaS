@@ -31,7 +31,7 @@ def _wiring_modules() -> list[str]:
 
 def _tree_drawing_the_wiring() -> str:
     """The structure guide's fenced tree for ``src/wiring/``."""
-    trees = [tree for tree in DRAWN_TREE.findall(STRUCTURE.read_text()) if tree.startswith("wiring/")]
+    trees = [tree for tree in DRAWN_TREE.findall(STRUCTURE.read_text(encoding="utf-8")) if tree.startswith("wiring/")]
     assert len(trees) == 1, f"expected one wiring tree in the structure guide, found {len(trees)}"
 
     return str(trees[0])
@@ -44,7 +44,7 @@ def test_the_structure_guide_draws_every_module_of_the_composition_root():
 
 
 def test_the_composable_features_page_lists_every_module_of_the_composition_root():
-    page = COMPOSABLE.read_text()
+    page = COMPOSABLE.read_text(encoding="utf-8")
 
     assert [name for name in _wiring_modules() if f"`{name}`" not in page] == []
 
@@ -60,16 +60,16 @@ def test_the_sweep_reads_what_it_claims_to():
 
 def test_the_diagram_draws_every_module_of_the_composition_root():
     """The picture is generated from this script, so the script is what holds the list."""
-    drawn = DIAGRAMS.read_text()
+    drawn = DIAGRAMS.read_text(encoding="utf-8")
 
     assert [name for name in _wiring_modules() if name not in drawn] == []
 
 
 def test_the_diagram_names_every_preset_the_drill_runs():
     """A preset added to the matrix and not to the picture is a diagram that has aged."""
-    drill = (REPO_ROOT / "tools" / "removal_drill.py").read_text()
+    drill = (REPO_ROOT / "tools" / "removal_drill.py").read_text(encoding="utf-8")
     presets = re.findall(r'^    "([a-z0-9-]+)": \(', drill, re.M)
-    drawn = DIAGRAMS.read_text()
+    drawn = DIAGRAMS.read_text(encoding="utf-8")
 
     assert presets, "no presets found in the drill"
     assert [preset for preset in presets if "-" in preset and preset not in drawn] == []

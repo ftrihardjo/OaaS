@@ -55,8 +55,9 @@ def _smtp_sender(mailpit: MailpitContainer, starttls: bool) -> SmtpSender:
         port=mailpit.get_exposed_smtp_port(),
         sender="accounts@example.com",
         sender_name="Example Accounts",
-        user="mailer",
-        password="secret",
+        # Mailpit accepts messages without AUTH; credentials are covered by factory tests.
+        user="",
+        password="",
         starttls=starttls,
         timeout=10,
     )

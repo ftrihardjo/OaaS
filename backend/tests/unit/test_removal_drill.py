@@ -234,7 +234,9 @@ def test_the_generator_rebuilds_what_this_project_committed():
         if name == "src/wiring/admin.py" and "admin" not in present:
             continue
 
-        assert _without_formatting(getattr(drill, generator)(present)) == _without_formatting(committed.read_text()), name
+        assert _without_formatting(getattr(drill, generator)(present)) == _without_formatting(
+            committed.read_text(encoding="utf-8")
+        ), name
 
 
 TRACING_RECIPE = BACKEND_ROOT.parent / "docs/user-guide/observability.md"

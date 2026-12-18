@@ -26,7 +26,7 @@ A_PATH_IN_A_CONTAINER = re.compile(r"docker compose (?:exec|run)[^\n`]*python +(
 
 def _base_stage() -> str:
     """The stage every other one builds on, so what it copies is in all of them."""
-    found = BASE_STAGE.search(DOCKERFILE.read_text())
+    found = BASE_STAGE.search(DOCKERFILE.read_text(encoding="utf-8"))
     assert found is not None, "no base stage in the Dockerfile"
 
     return found.group(1)
@@ -61,7 +61,7 @@ def test_every_script_the_docs_run_in_a_container_exists():
     documented = {
         module
         for page in DOCS_ROOT.rglob("*.md")
-        for module in RUN_IN_A_CONTAINER.findall(page.read_text())
+        for module in RUN_IN_A_CONTAINER.findall(page.read_text(encoding="utf-8"))
         if _carried_by_this_project(module)
     }
 
@@ -74,7 +74,7 @@ def test_no_documented_container_command_runs_a_script_by_path():
     by_path = {
         f"{page.relative_to(DOCS_ROOT)}: {match}"
         for page in DOCS_ROOT.rglob("*.md")
-        for match in A_PATH_IN_A_CONTAINER.findall(page.read_text())
+        for match in A_PATH_IN_A_CONTAINER.findall(page.read_text(encoding="utf-8"))
     }
 
     assert sorted(by_path) == []

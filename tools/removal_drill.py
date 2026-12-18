@@ -28,7 +28,12 @@ REPO = Path(__file__).resolve().parent.parent
 
 @dataclass(frozen=True)
 class Feature:
-    """What a feature owns, and what it contributes to the wiring."""
+    """What a feature owns, and what it contributes to the wiring.
+
+    Migration files are intentionally not feature-owned: Alembic history is append-only, and a
+    later migration may depend on a revision introduced by a feature that is no longer present
+    in the application source.
+    """
 
     paths: tuple[str, ...] = ()
     combination_paths: dict[str, tuple[str, ...]] = field(default_factory=dict)
@@ -142,14 +147,14 @@ FEATURES: dict[str, Feature] = {
             "backend/src/engine/explain.py",
             "backend/tests/unit/modules/planning",
             "backend/tests/unit/engine/test_explain.py",
-            "backend/migrations/versions/68390aa060e2_plan_runs_actions_forecast_artifacts_.py",
+            "backend/tests/integration/api/v1/planning",
         ),
     ),
     "ingest": Feature(
         paths=(
             "backend/src/modules/ingest",
             "backend/tests/unit/modules/ingest",
-            "backend/migrations/versions/7b6f1c2d9e10_import_runs_rejected_rows.py",
+            "backend/tests/integration/api/v1/ingest",
         ),
     ),
     "taskiq": Feature(
@@ -599,19 +604,19 @@ def build(preset: str, into: Path) -> Path:
             for path in paths:
                 _remove(project / path)
 
-    (project / "backend/src/wiring/settings.py").write_text(_wiring_settings(chosen))
-    (project / "backend/src/wiring/app.py").write_text(_wiring_app(chosen))
-    (project / "backend/src/wiring/hooks.py").write_text(_wiring_hooks(chosen))
-    (project / "backend/src/wiring/email.py").write_text(_wiring_email(chosen))
-    (project / "backend/src/wiring/tasks.py").write_text(_wiring_tasks(chosen))
-    (project / "backend/src/wiring/tables.py").write_text(_wiring_tables(chosen))
-    (project / "backend/src/wiring/transports.py").write_text(_wiring_transports(chosen))
-    (project / "backend/src/wiring/cache.py").write_text(_wiring_cache(chosen))
-    (project / "backend/src/wiring/models.py").write_text(_wiring_models(chosen))
+    (project / "backend/src/wiring/settings.py").write_text(_wiring_settings(chosen), encoding="utf-8")
+    (project / "backend/src/wiring/app.py").write_text(_wiring_app(chosen), encoding="utf-8")
+    (project / "backend/src/wiring/hooks.py").write_text(_wiring_hooks(chosen), encoding="utf-8")
+    (project / "backend/src/wiring/email.py").write_text(_wiring_email(chosen), encoding="utf-8")
+    (project / "backend/src/wiring/tasks.py").write_text(_wiring_tasks(chosen), encoding="utf-8")
+    (project / "backend/src/wiring/tables.py").write_text(_wiring_tables(chosen), encoding="utf-8")
+    (project / "backend/src/wiring/transports.py").write_text(_wiring_transports(chosen), encoding="utf-8")
+    (project / "backend/src/wiring/cache.py").write_text(_wiring_cache(chosen), encoding="utf-8")
+    (project / "backend/src/wiring/models.py").write_text(_wiring_models(chosen), encoding="utf-8")
     if "admin" in chosen:
-        (project / "backend/src/wiring/admin.py").write_text(_wiring_admin(chosen))
-    (project / "backend/scripts/seeders.py").write_text(_seeders(chosen))
-    (project / "backend/tests/wiring.py").write_text(_tests_wiring(chosen))
+        (project / "backend/src/wiring/admin.py").write_text(_wiring_admin(chosen), encoding="utf-8")
+    (project / "backend/scripts/seeders.py").write_text(_seeders(chosen), encoding="utf-8")
+    (project / "backend/tests/wiring.py").write_text(_tests_wiring(chosen), encoding="utf-8")
 
     _format(project)
 

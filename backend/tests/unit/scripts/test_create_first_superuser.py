@@ -211,7 +211,7 @@ async def test_the_shipped_admin_password_meets_the_policy_shipped_beside_it():
     """
     shipped = dict(
         line.split("=", 1)
-        for line in (Path(__file__).resolve().parents[3] / ".env.example").read_text().splitlines()
+        for line in (Path(__file__).resolve().parents[3] / ".env.example").read_text(encoding="utf-8").splitlines()
         if line.startswith(("ADMIN_PASSWORD=", "PASSWORD_"))
     )
     as_shipped = PasswordPolicy(

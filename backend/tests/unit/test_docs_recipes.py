@@ -30,7 +30,11 @@ def _documented_blocks() -> list[tuple[Path, str]]:
     """Every fenced block in the documentation and the README, with the page it is on."""
     pages = [*sorted(DOCS_ROOT.rglob("*.md")), REPO_ROOT / "README.md"]
 
-    return [(page.relative_to(REPO_ROOT), block) for page in pages for block in FENCED_BLOCK.findall(page.read_text())]
+    return [
+        (page.relative_to(REPO_ROOT), block)
+        for page in pages
+        for block in FENCED_BLOCK.findall(page.read_text(encoding="utf-8"))
+    ]
 
 
 def _compose_run_from_the_backend(block: str) -> bool:
@@ -54,7 +58,7 @@ def _compose_run_from_the_backend(block: str) -> bool:
 def _blocks_generating_a_baseline() -> list[tuple[Path, str]]:
     found = []
     for page in sorted(DOCS_ROOT.rglob("*.md")):
-        for block in FENCED_BLOCK.findall(page.read_text()):
+        for block in FENCED_BLOCK.findall(page.read_text(encoding="utf-8")):
             if GENERATES_A_BASELINE.search(block):
                 found.append((page.relative_to(DOCS_ROOT), block))
 

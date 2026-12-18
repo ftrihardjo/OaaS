@@ -25,7 +25,7 @@ ENGINE = Path(__file__).resolve().parents[3] / "src" / "engine"
 def test_engine_imports_no_framework_or_io():
     offenders = []
     for py in ENGINE.rglob("*.py"):
-        tree = ast.parse(py.read_text(), filename=str(py))
+        tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 roots = [a.name.split(".")[0] for a in node.names]
