@@ -667,8 +667,10 @@ print("every module imports")
 _MIGRATION_BASELINE = r"""
 import asyncio
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import warnings
 from pathlib import Path
 
@@ -678,10 +680,24 @@ os.environ["TESTCONTAINERS_RYUK_DISABLED"] = "true"
 from testcontainers.postgres import PostgresContainer
 
 VERSIONS = Path("migrations/versions")
+MIGRATIONS = Path(tempfile.mkdtemp(prefix="removal-drill-migrations-"))
+(MIGRATIONS / "versions").mkdir()
+for filename in ("env.py", "script.py.mako"):
+    shutil.copy(Path("migrations") / filename, MIGRATIONS / filename)
+config = Path("alembic.ini").read_text(encoding="utf-8")
+(MIGRATIONS.parent / "alembic.ini").write_text(
+    config.replace("script_location = %(here)s/migrations", f"script_location = {MIGRATIONS}"),
+    encoding="utf-8",
+)
+ALEMBIC_CONFIG = MIGRATIONS.parent / "alembic.ini"
 
 
 def alembic(*arguments):
-    return subprocess.run([sys.executable, "-m", "alembic", *arguments], capture_output=True, text=True)
+    return subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_CONFIG), *arguments],
+        capture_output=True,
+        text=True,
+    )
 
 
 async def schema_of(engine):
