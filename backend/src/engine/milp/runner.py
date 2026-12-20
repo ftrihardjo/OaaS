@@ -33,7 +33,7 @@ from ..options import SkuOptions
 from .duals import ledger_duals, payment_prices, reduced_costs
 from .master import build_master, solve_master
 
-MODEL_VERSION = "oaas-master-12.3-r1"  # bump when the model math changes (§12.8)
+MODEL_VERSION = "oaas-master-12.3-r2"  # bump when the model math changes (§12.8)
 
 __all__ = ["MODEL_VERSION", "run_solve", "snapshot_hash", "solve_inline"]
 
