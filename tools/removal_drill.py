@@ -559,7 +559,7 @@ def _seeders(chosen: set[str]) -> str:
     return (
         '"""The initial-data steps ``scripts/setup_initial_data.py`` runs, in order."""\n\n'
         + "\n".join(sorted(imports))
-        + f"\n\n\nSEEDERS: tuple[Callable[[], Awaitable[None]], ...] = {body}\n"
+        + f"\n\nSEEDERS: tuple[Callable[[], Awaitable[None]], ...] = {body}\n"
     )
 
 
