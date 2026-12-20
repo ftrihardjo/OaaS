@@ -39,6 +39,7 @@ from testcontainers.core.docker_client import DockerClient  # noqa: E402
 from testcontainers.postgres import PostgresContainer  # noqa: E402
 
 from src.infrastructure.config.settings import get_settings  # noqa: E402
+from src.infrastructure.database.registry import import_models  # noqa: E402
 from src.infrastructure.database.session import Base, async_session, build_engine  # noqa: E402
 from src.interfaces.main import app  # noqa: E402
 from tests.wiring import PYTEST_PLUGINS  # noqa: E402
@@ -97,7 +98,13 @@ async def test_db_url(pg_container):
 
 @pytest_asyncio.fixture(scope="function")
 async def test_db_engine(test_db_url):
-    """Create a SQLAlchemy engine for testing."""
+    """Create a SQLAlchemy engine for testing, holding every table the models declare.
+
+    ``create_all`` is pointed at the complete metadata: no route module is guaranteed to
+    have been imported before this fixture runs, so the models are loaded here rather
+    than left to whatever the tests that ran earlier happened to import.
+    """
+    import_models()
     engine = build_engine(test_db_url)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
