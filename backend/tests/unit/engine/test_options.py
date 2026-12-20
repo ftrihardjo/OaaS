@@ -10,8 +10,8 @@ from hypothesis import strategies as st
 from src.engine.contracts import PriceTier, ShelfLifeSpec, SkuEconomics, SkuSupply, SupplierTerms
 from src.engine.curves import build_value_curve
 from src.engine.fefo import fefo_phi
-from src.engine.options import _payment_cash, generate_options, reduced_cost, sku_options, sell_gain, generate_scenarios
-from src.engine.scenarios import protection_demand
+from src.engine.options import _payment_cash, generate_options, reduced_cost, sku_options, sell_gain
+from src.engine.scenarios import protection_demand, generate_scenarios
 from src.engine.synth import lognormal_qf, make_merchant
 
 finite = dict(allow_nan=False, allow_infinity=False)
