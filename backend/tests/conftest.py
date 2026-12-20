@@ -138,8 +138,6 @@ async def client(test_db):
 
     app.dependency_overrides[async_session] = override_get_db
 
-    os.environ["POSTGRES_SERVER"] = "localhost"
-
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
 
