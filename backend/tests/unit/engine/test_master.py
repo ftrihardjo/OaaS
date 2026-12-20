@@ -221,7 +221,6 @@ def test_no_incumbent_status_mapping(hs, expected):
     assert _no_incumbent_status(hs) is expected
 
 
-# tests/unit/engine/test_master.py  (covers the CVaR / sell-through validation raises)
 def test_cvar_requires_scenario_margins():
     opts = {"K": SkuOptions("K", (Option.null("K", 2), Option("K", qty=1, value=1.0, cash=np.zeros(2))), 1)}
     led = build_ledger(CashInputs(100.0, 0.0, np.zeros(2), np.zeros(2)))
@@ -236,12 +235,10 @@ def test_sell_through_requires_scenario_sales():
         build_master(opts, {}, led, np.array([1.0]), sell_through_target=0.9)
 
 
-# tests/unit/engine/test_master.py  — the fee twin of the goods-clamp test
 def test_a_fee_beyond_the_horizon_is_clamped_not_dropped():
     W = 4
     led = build_ledger(CashInputs(100.0, 0.0, np.zeros(W), np.zeros(W)))
-    o = Option("K", qty=1, value=500.0, cash=np.array([0.0, 0.0, 0.0, 100.0]),
-               supplier="S", spend=100.0)
+    o = Option("K", qty=1, value=500.0, cash=np.array([0.0, 0.0, 0.0, 100.0]), supplier="S", spend=100.0)
     opts = {"K": SkuOptions("K", (Option.null("K", W), o), 1)}
     sup = {"S": SupplierTerms("S", fixed_fee=50.0, payment_term_weeks=W + 4)}
     plan = solve_master(build_master(opts, sup, led, np.array([1.0])))

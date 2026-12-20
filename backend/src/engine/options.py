@@ -112,8 +112,7 @@ def sku_options(
     deepest = econ.unit_cost * (1.0 - terms.tiers[-1].unit_discount)
     priced = replace(econ, unit_cost=deepest)
     qf = QuantileFunction.from_samples(dem, weights=w)
-    cap = candidate_cap(priced, qf, moq=sup.moq, case_pack=sup.case_pack,
-                        cash_cap=cash_cap, storage_cap=storage_cap)
+    cap = candidate_cap(priced, qf, moq=sup.moq, case_pack=sup.case_pack, cash_cap=cash_cap, storage_cap=storage_cap)
     if cap <= 0:
         return SkuOptions(key, (null,), 0, ("cap is zero: stock already covers the economic level",))
 
@@ -138,10 +137,21 @@ def sku_options(
         p_sell = (w[:, None] * ind).sum(axis=0)
         cum_sold = np.cumsum(ind, axis=1)
         must = [
-            int(np.argmax(np.concatenate([[0.0], np.cumsum(
-                p_sell * sell_gain(econ) + econ.leftover_value - econ.holding_cost
-                - econ.unit_cost * (1.0 - tier.unit_discount)
-            )])))
+            int(
+                np.argmax(
+                    np.concatenate(
+                        [
+                            [0.0],
+                            np.cumsum(
+                                p_sell * sell_gain(econ)
+                                + econ.leftover_value
+                                - econ.holding_cost
+                                - econ.unit_cost * (1.0 - tier.unit_discount)
+                            ),
+                        ]
+                    )
+                )
+            )
             for tier in terms.tiers
         ]
 

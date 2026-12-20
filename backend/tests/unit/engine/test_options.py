@@ -10,8 +10,8 @@ from hypothesis import strategies as st
 from src.engine.contracts import PriceTier, ShelfLifeSpec, SkuEconomics, SkuSupply, SupplierTerms
 from src.engine.curves import build_value_curve
 from src.engine.fefo import fefo_phi
-from src.engine.options import _payment_cash, generate_options, reduced_cost, sku_options, sell_gain
-from src.engine.scenarios import protection_demand, generate_scenarios
+from src.engine.options import _payment_cash, generate_options, reduced_cost, sell_gain, sku_options
+from src.engine.scenarios import generate_scenarios, protection_demand
 from src.engine.synth import lognormal_qf, make_merchant
 
 finite = dict(allow_nan=False, allow_infinity=False)
@@ -289,13 +289,11 @@ def test_a_zero_cap_yields_only_the_null_option():
     assert any("cap is zero" in d for d in so.diagnostics)
 
 
-# tests/unit/engine/test_options.py  (covers options.py 54->56, the cost==0 branch)
 def test_payment_cash_zero_cost_is_free():
     cash, beyond = _payment_cash(0.0, 0, 4)
     assert np.all(cash == 0.0) and not beyond
 
 
-# tests/unit/engine/test_options.py
 @pytest.mark.parametrize("g", [3.0, 5.0])
 def test_every_tiers_optimum_is_representable(g):
     """A tier discount raises the critical ratio; the grid must reach that tier's best legal order."""
@@ -303,13 +301,11 @@ def test_every_tiers_optimum_is_representable(g):
     dem, lead = lognormal_qf(5.0, 2.0), lognormal_qf(7.0, 2.0)
     tiers = (PriceTier(0.0, 0.0), PriceTier(0.0, 0.30))
     terms = SupplierTerms("S", payment_term_weeks=1, tiers=tiers, lead_time=lead)
-    scn = generate_scenarios([key], [dem], ["S"], {"S": lead},
-                             horizon=90, n_scenarios=256, seed=11, review_days=7)
+    scn = generate_scenarios([key], [dem], ["S"], {"S": lead}, horizon=90, n_scenarios=256, seed=11, review_days=7)
     econ = SkuEconomics(price=10.0, unit_cost=6.0, leftover_value=g, holding_cost=0.1)
     sup = SkuSupply(key, "S", moq=6, case_pack=6)
     bound = 120  # a binding storage bound keeps the optimum finite when CR > 1
-    so = sku_options(scn, key, econ, sup, terms, weeks=8, review_days=7,
-                     max_points=12, storage_cap=bound)
+    so = sku_options(scn, key, econ, sup, terms, weeks=8, review_days=7, max_points=12, storage_cap=bound)
 
     d = protection_demand(scn, 7)[:, 0]
     k = np.arange(1, bound + 1)
@@ -320,7 +316,10 @@ def test_every_tiers_optimum_is_representable(g):
 
     for tau, tier in enumerate(tiers):
         uc = econ.unit_cost * (1.0 - tier.unit_discount)
-        value = lambda q: cum[q] * gain + q * base - q * uc
+
+        def value(q: int, uc: float = uc) -> float:
+            return cum[q] * gain + q * base - q * uc
+
         q_best = max(legal, key=value)
         best = max((o for o in so.options[1:] if o.tier == tau), key=lambda o: o.value)
         assert best.value == pytest.approx(value(q_best), abs=1e-6), (
