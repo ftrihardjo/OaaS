@@ -154,27 +154,23 @@ class ScenarioSet:
         daily = np.asarray(self.daily)
         lead_days = np.asarray(self.lead_days)
         weights = np.asarray(self.weights, dtype=float)
-        if not np.all(np.isfinite(lead_days)):
-            raise ValueError("lead_days must be finite")
-        if np.any(lead_days < 0):
-            raise ValueError("lead_days must be non-negative")
-        if np.any(lead_days > H):
-            raise ValueError("lead_days must not exceed the scenario horizon")
-        if np.any(lead_days != np.rint(lead_days)):
-            raise ValueError("lead_days must be whole days")
         if daily.ndim != 3:
             raise ValueError("daily must be a 3-D array (scenarios, skus, days)")
-        R, N, H = daily.shape
-        if R < 1 or N < 1 or H < 1:
+        n_scenarios, n_skus, horizon = daily.shape
+        if n_scenarios < 1 or n_skus < 1 or horizon < 1:
             raise ValueError("ScenarioSet needs at least one scenario, SKU and day")
         if not np.all(np.isfinite(daily)):
             raise ValueError("daily demand must be finite")
         if np.any(daily < 0):
             raise ValueError("daily demand must be non-negative")
-        if lead_days.shape != (R, N) or weights.shape != (R,) or len(self.keys) != N:
+        if lead_days.shape != (n_scenarios, n_skus) or weights.shape != (n_scenarios,) or len(self.keys) != n_skus:
             raise ValueError("inconsistent ScenarioSet shapes")
+        if not np.all(np.isfinite(lead_days)):
+            raise ValueError("lead_days must be finite")
         if np.any(lead_days < 0):
             raise ValueError("lead_days must be non-negative")
+        if np.any(lead_days > horizon):
+            raise ValueError("lead_days must not exceed the scenario horizon")
         if np.any(lead_days != np.rint(lead_days)):
             raise ValueError("lead_days must be whole days")
         if np.any(weights < 0) or not np.isclose(weights.sum(), 1.0):
