@@ -12,7 +12,7 @@ F2: milp/master.py drops the supplier fixed fee from the cumulative ledger when
 import sys
 from pathlib import Path
 
-BACKEND = Path(__file__).parent / "OaaS" / "backend"
+BACKEND = Path(__file__).parent  # this file lives in backend/, so the repo is runnable in-place
 sys.path.insert(0, str(BACKEND))
 
 import numpy as np
