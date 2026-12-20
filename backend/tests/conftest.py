@@ -151,7 +151,7 @@ async def a_session_per_request(test_db_engine):
     """A client whose requests each get their own session, so they can run at once."""
     sessions = async_sessionmaker(test_db_engine, class_=AsyncSession, expire_on_commit=False)
 
-    def one_session():
+    async def one_session():
         async with sessions() as session:
             yield session
 
@@ -194,6 +194,7 @@ def patch_redis_pipeline_for_tests(monkeypatch):
 
         def delete(self, *args, **kwargs):
             self.commands.append(("delete", args, kwargs))
+            return self
 
     monkeypatch.setattr(aioredis.Redis, "pipeline", MockPipeline)
     monkeypatch.setattr(syncredis.Redis, "pipeline", MockPipeline)
