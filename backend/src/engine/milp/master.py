@@ -121,7 +121,7 @@ def build_master(
         if fee_in_ledger:
             for s in used:
                 term = suppliers[s].payment_term_weeks
-                due = term <= t if cumulative_ledger else min(term, W - 1) == t
+                due = min(term, W - 1) <= t if cumulative_ledger else min(term, W - 1) == t
                 if due and suppliers[s].fixed_fee:
                     terms[z[s]] = terms.get(z[s], 0.0) + suppliers[s].fixed_fee
         if cumulative_ledger:

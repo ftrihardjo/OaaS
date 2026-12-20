@@ -13,7 +13,7 @@ import highspy
 import numpy as np
 import pytest
 
-from src.engine.contracts import CashInputs, Option, PlanStatus
+from src.engine.contracts import CashInputs, Option, PlanStatus, SupplierTerms
 from src.engine.ledger import CashLedger, baseline_receipts, build_ledger
 from src.engine.milp.duals import early_payment_premium, ledger_duals, payment_prices, reduced_costs
 from src.engine.milp.master import MasterModel, _no_incumbent_status, build_master, solve_master
@@ -234,3 +234,16 @@ def test_sell_through_requires_scenario_sales():
     led = build_ledger(CashInputs(100.0, 0.0, np.zeros(2), np.zeros(2)))
     with pytest.raises(ValueError, match="sell-through target requires scenario sales"):
         build_master(opts, {}, led, np.array([1.0]), sell_through_target=0.9)
+
+
+# tests/unit/engine/test_master.py  — the fee twin of the goods-clamp test
+def test_a_fee_beyond_the_horizon_is_clamped_not_dropped():
+    W = 4
+    led = build_ledger(CashInputs(100.0, 0.0, np.zeros(W), np.zeros(W)))
+    o = Option("K", qty=1, value=500.0, cash=np.array([0.0, 0.0, 0.0, 100.0]),
+               supplier="S", spend=100.0)
+    opts = {"K": SkuOptions("K", (Option.null("K", W), o), 1)}
+    sup = {"S": SupplierTerms("S", fixed_fee=50.0, payment_term_weeks=W + 4)}
+    plan = solve_master(build_master(opts, sup, led, np.array([1.0])))
+    # goods 100 + fee 50 = 150 against capacity 100: the order must not be taken
+    assert plan.chosen["K"].is_null

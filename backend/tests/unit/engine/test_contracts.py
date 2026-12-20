@@ -310,6 +310,9 @@ def test_sku_supply_accepts_valid_pack_and_moq(case_pack, moq):
         lambda d, lead, w: (np.full((4, 2, 6), -1.0, np.float32), lead, w),  # negative demand
         lambda d, lead, w: (d, np.full((4, 2), -1, np.int32), w),  # negative lead
         lambda d, lead, w: (d, np.full((4, 2), 1.5), w),  # fractional lead
+        # tests/unit/engine/test_contracts.py — extend the invalid-array parametrize
+        lambda d, l, w: (d, np.full((4, 2), np.inf), w),   # non-finite lead
+        lambda d, l, w: (d, np.full((4, 2), 7.0), w),      # lead beyond H=6
     ],
 )
 def test_scenario_set_rejects_invalid_arrays_before_the_optimizer(mutate):

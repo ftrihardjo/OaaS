@@ -107,9 +107,13 @@ def sku_options(
     if shelf is not None and shelf.sellable_window <= 0:
         return SkuOptions(key, (null,), 0, ("void shelf life: W <= 0",))
 
-    # Cap: the QF is used only for pruning, so its 21-level smoothing is harmless here.
+    # Cap and must-includes are priced at the tiers, not at list cost: a discount raises the
+    # critical ratio, so a list-priced cap can sit below a tier's optimum and silently under-order.
+    deepest = econ.unit_cost * (1.0 - terms.tiers[-1].unit_discount)
+    priced = replace(econ, unit_cost=deepest)
     qf = QuantileFunction.from_samples(dem, weights=w)
-    cap = candidate_cap(econ, qf, moq=sup.moq, case_pack=sup.case_pack, cash_cap=cash_cap, storage_cap=storage_cap)
+    cap = candidate_cap(priced, qf, moq=sup.moq, case_pack=sup.case_pack,
+                        cash_cap=cash_cap, storage_cap=storage_cap)
     if cap <= 0:
         return SkuOptions(key, (null,), 0, ("cap is zero: stock already covers the economic level",))
 
@@ -134,13 +138,11 @@ def sku_options(
         p_sell = (w[:, None] * ind).sum(axis=0)
         cum_sold = np.cumsum(ind, axis=1)
         must = [
-            int(
-                np.argmax(
-                    np.concatenate(
-                        [[0.0], np.cumsum(p_sell * sell_gain(econ) + econ.leftover_value - econ.holding_cost - econ.unit_cost)]
-                    )
-                )
-            )
+            int(np.argmax(np.concatenate([[0.0], np.cumsum(
+                p_sell * sell_gain(econ) + econ.leftover_value - econ.holding_cost
+                - econ.unit_cost * (1.0 - tier.unit_discount)
+            )])))
+            for tier in terms.tiers
         ]
 
         def _sold_replenish(q: int) -> np.ndarray:

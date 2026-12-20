@@ -154,6 +154,14 @@ class ScenarioSet:
         daily = np.asarray(self.daily)
         lead_days = np.asarray(self.lead_days)
         weights = np.asarray(self.weights, dtype=float)
+        if not np.all(np.isfinite(lead_days)):
+            raise ValueError("lead_days must be finite")
+        if np.any(lead_days < 0):
+            raise ValueError("lead_days must be non-negative")
+        if np.any(lead_days > H):
+            raise ValueError("lead_days must not exceed the scenario horizon")
+        if np.any(lead_days != np.rint(lead_days)):
+            raise ValueError("lead_days must be whole days")
         if daily.ndim != 3:
             raise ValueError("daily must be a 3-D array (scenarios, skus, days)")
         R, N, H = daily.shape
