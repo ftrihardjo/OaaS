@@ -42,22 +42,27 @@ The current `main` branch contains the framework-independent numerical engine un
 | --- | --- |
 | `quantile.py` | Monotone quantile functions, inverse transforms, CDFs, sampling, and fingerprinting |
 | `scenarios.py` | Correlated daily demand, supplier lead-time shocks, common random numbers, and reduction |
+| `leadtime.py` | Shifted lognormal and gamma lead-time fits with hierarchical shrinkage across suppliers |
 | `contracts.py` | Economic, supply, lot, scenario, option, ledger, and plan contracts |
 | `fefo.py` | Lot-aware sellability and perishable delivery probabilities |
+| `curves.py` | Marginal-value curves, cumulative option values, critical ratios, and candidate caps |
 | `options.py` | Case-pack, MOQ, tier, payment, and scenario-value candidates |
 | `ledger.py` | Conservative cumulative cash capacity and feasibility checks |
 | `milp/master.py` | Supplier-linked master model with cash, tiers, service, volume, CVaR, and sell-through rows |
 | `milp/duals.py` | Ledger duals, suffix payment prices, and reduced costs |
 | `milp/lagrangian.py` | Cash pricing, Lagrangian bounds, option choice, and repair helpers |
 | `milp/runner.py` | Stable snapshot hashing, inline solves, and subprocess-isolated solves with time and memory fences |
+| `explain.py` | Merchant-facing explanations of selected options with honest interval labels |
 | `censoring.py` | Stockout flags and conservative exclusion or imputation of censored sales |
 | `forecast.py` | Demand classification, sparse-safe statistical baseline forecasts, reproducibility metadata, pinball loss, coverage, and rolling-origin evaluation |
+| `evaluation.py` | Deterministic rolling-origin backtest metrics with pinball loss, coverage, MAE, and bias |
+| `shadow.py` | Pure historical replenishment simulation for read-only shadow evaluation |
 | `imports.py` | Pure canonical import contracts and explicit data-quality fallback states |
 | `synth.py` | Deterministic merchant fixtures for tests and examples |
 | `modules/ingest/csv_import.py` | CSV parsing into canonical contracts with rejected-row diagnostics and parser dispatch |
 | `modules/ingest/service.py` | Tenant-scoped inventory snapshot upserts for the nightly ingestion task |
 
-The current engine suite contains **466 tests** and reaches **100% coverage** for `src/engine` on the locked environment. The ingest boundary is covered by focused unit tests. The engine suite is pure and does not require a database, Redis, Docker, or a network connection.
+The current engine suite contains **534 tests** and reaches **100% coverage** for `src/engine` on the locked environment. The ingest boundary is covered by focused unit tests. The engine suite is pure and does not require a database, Redis, Docker, or a network connection.
 
 ## Numerical model decisions
 
