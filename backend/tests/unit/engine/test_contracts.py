@@ -50,6 +50,36 @@ def test_unit_margin_is_price_minus_list_cost(price, cost):
     assert SkuEconomics(price, cost).unit_margin == pytest.approx(price - cost)
 
 
+@pytest.mark.parametrize("bad_price", [float("inf"), float("nan")])
+def test_economics_rejects_non_finite_price(bad_price):
+    with pytest.raises(ValueError, match="price must be positive and finite"):
+        SkuEconomics(price=bad_price, unit_cost=5.0)
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["unit_cost", "holding_cost", "lost_sale_penalty", "disposal_cost", "leftover_value"],
+)
+@pytest.mark.parametrize("bad", [float("inf"), float("nan")])
+def test_economics_rejects_non_finite_magnitude_fields(field, bad):
+    kw = {"price": 10.0, "unit_cost": 5.0, field: bad}
+    with pytest.raises(ValueError, match="non-negative and finite"):
+        SkuEconomics(**kw)
+
+
+@pytest.mark.parametrize("bad_ip", [float("inf"), float("-inf"), float("nan")])
+def test_economics_rejects_non_finite_inventory_position(bad_ip):
+    with pytest.raises(ValueError, match="inventory_position must be finite"):
+        SkuEconomics(price=10.0, unit_cost=5.0, inventory_position=bad_ip)
+
+
+@NO_DEADLINE
+@given(st.floats(-1e6, -0.1, **finite))
+def test_negative_inventory_position_is_backorders_not_an_error(ip):
+    """ip = on hand + pipeline - backorders, so it may be negative; only non-finite fails."""
+    assert SkuEconomics(price=10.0, unit_cost=5.0, inventory_position=ip).inventory_position == ip
+
+
 @NO_DEADLINE
 @given(st.integers(-5, 400), st.integers(-5, 400))
 def test_sellable_window_is_life_minus_promise_and_may_be_negative(life, lmin):

@@ -54,11 +54,22 @@ class SkuEconomics:
     inventory_position: float = 0.0  # ip = on hand + pipeline - backorders
 
     def __post_init__(self) -> None:
-        if not self.price > 0:
-            raise ValueError("price must be positive")
-        for name in ("unit_cost", "holding_cost", "lost_sale_penalty", "disposal_cost"):
-            if getattr(self, name) < 0:
-                raise ValueError(f"{name} must be non-negative")
+        if not np.isfinite(self.price) or not self.price > 0:
+            raise ValueError("price must be positive and finite")
+        # inventory_position may be negative (backorders); every other quantity is a
+        # magnitude, so a non-finite value (inf, nan) must fail before the optimizer.
+        for name in (
+            "unit_cost",
+            "holding_cost",
+            "lost_sale_penalty",
+            "disposal_cost",
+            "leftover_value",
+        ):
+            value = getattr(self, name)
+            if not np.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be non-negative and finite")
+        if not np.isfinite(self.inventory_position):
+            raise ValueError("inventory_position must be finite")
 
     @property
     def unit_margin(self) -> float:
