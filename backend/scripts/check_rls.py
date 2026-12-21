@@ -8,7 +8,6 @@ and no reads at all when the tenant is unset.
 
 import asyncio
 import os
-import sys
 import uuid
 
 import asyncpg
