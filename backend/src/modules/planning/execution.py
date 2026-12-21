@@ -8,7 +8,7 @@ Daily demand history is supplied by the pilot request until the sales-history in
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -24,7 +24,7 @@ from ...engine.ledger import build_ledger
 from ...engine.milp.runner import run_solve
 from ...engine.options import generate_options
 from ...engine.quantile import QuantileFunction
-from ...engine.scenarios import generate_scenarios
+from ...engine.scenarios import generate_scenarios, protection_demand
 from ...engine.synth import lognormal_qf
 from ..catalog.models import (
     CashBudget,
@@ -177,7 +177,7 @@ async def _load_inputs(session: AsyncSession, tenant_id, request: PlanCreateIn) 
         history = tuple(float(value) for value in request.demand_history[code])
         forecasts[code] = baseline_forecast(history, horizon_days)
         gates[code] = gate_sku(
-            history_days=len(history) * 7,
+            history_days=_history_days(history),
             cost=float(unit_cost),
             supplier=supplier.code,
             moq=int(row.moq),
@@ -228,6 +228,9 @@ def _run_engine(inputs: _ExecutionInputs):
         seed=inputs.scenario_seed,
         review_days=inputs.review_days,
     )
+    # E[D] over lead time + review, per SKU. This is what "covers the protection period" means;
+    # expected sales of the delivery is a different quantity and is zero for the null option.
+    prot = protection_demand(scenarios, inputs.review_days)
     options = generate_options(
         scenarios,
         inputs.economics,
@@ -250,6 +253,7 @@ def _run_engine(inputs: _ExecutionInputs):
     payment_prices = plan.payment_prices
     explanations = {}
     for code in inputs.sku_codes:
+        i = scenarios.index(code)
         sku_options = options[code].options
         selected = plan.chosen.get(code, sku_options[0])
         selected_index = next((index for index, option in enumerate(sku_options) if option is selected), 0)
@@ -273,9 +277,7 @@ def _run_engine(inputs: _ExecutionInputs):
             ),
             gate_state=inputs.gates[code].state.value,
             gate_reasons=inputs.gates[code].reasons,
-            protection_demand=(
-                float(np.dot(scenarios.weights, selected.scenario_sold)) if selected.scenario_sold is not None else None
-            ),
+            protection_demand=float(np.dot(scenarios.weights, prot[:, i])),
             inventory_position=inputs.economics[code].inventory_position,
         )
     forecast_rows = []
@@ -324,3 +326,13 @@ async def execute_plan(session: AsyncSession, tenant_id, request: PlanCreateIn) 
         action_constraints=dict(inputs.action_constraints),
         baseline_note="Baseline forecast uses the stored pilot demand history; no historical plan comparison is available yet.",
     )
+
+
+def _history_days(history: Sequence[float]) -> int:
+    """`demand_history` is a DAILY series, oldest first.
+
+    It seeds the daily demand quantile function in `_run_engine`, and `baseline_forecast` output
+    is aggregated into weeks in 7-day blocks. Its length is therefore already days; multiplying
+    by 7 inflated the history gate sevenfold and let 8 days of data pass a 56-day minimum.
+    """
+    return len(history)
