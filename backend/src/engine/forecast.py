@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 import numpy as np
@@ -202,6 +202,15 @@ def baseline_forecast(
         model_version=BASELINE_MODEL_VERSION,
         data_hash=_data_hash(y),
     )
+
+
+def naive_reference_forecast(series, horizon: int, *, level: float = 0.9) -> ForecastResult:
+    """The naive reorder rule as a forecast: last value forward, with the statistical
+    baseline's interval width. The merchant-rule reference in shadow comparisons."""
+    baseline = baseline_forecast(series, horizon, level=level)
+    point = naive_forecast(series, horizon)
+    width = float(np.max(np.maximum(baseline.upper - baseline.point, 0.0)))
+    return replace(baseline, point=point, lower=np.maximum(point - width, 0.0), upper=point + width, method="naive")
 
 
 def rolling_origin(series, forecast: Callable, horizon: int, min_train: int, step: int = 1):
