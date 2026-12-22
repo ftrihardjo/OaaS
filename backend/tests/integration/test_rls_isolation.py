@@ -45,14 +45,10 @@ async def test_the_app_role_reads_only_its_own_tenant_and_fails_closed(test_db_u
         await owner.execute("DROP POLICY IF EXISTS tenant_isolation ON skus")
         await owner.execute("DROP TABLE IF EXISTS skus")
         await owner.execute(f"DROP ROLE IF EXISTS {ROLE}")
-        await owner.execute(
-            "CREATE TABLE skus (id integer PRIMARY KEY, code text NOT NULL, tenant_id uuid NOT NULL)"
-        )
+        await owner.execute("CREATE TABLE skus (id integer PRIMARY KEY, code text NOT NULL, tenant_id uuid NOT NULL)")
         for statement in POLICY_STATEMENTS:
             await owner.execute(statement)
-        await owner.execute(
-            f"CREATE ROLE {ROLE} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '{ROLE_PASSWORD}'"
-        )
+        await owner.execute(f"CREATE ROLE {ROLE} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '{ROLE_PASSWORD}'")
         await owner.execute(f"GRANT USAGE ON SCHEMA public TO {ROLE}")
         await owner.execute(f"GRANT SELECT ON skus TO {ROLE}")
 
