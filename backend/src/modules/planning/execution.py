@@ -312,10 +312,15 @@ def _run_engine(inputs: _ExecutionInputs):
     return plan, scenarios, ledger, explanations, forecast_rows
 
 
+def _run_planning(inputs: _ExecutionInputs):
+    """Both CPU-bound halves in one worker thread: the shadow replay and the solve."""
+    return _shadow_summary(inputs), _run_engine(inputs)
+
+
 async def execute_plan(session: AsyncSession, tenant_id, request: PlanCreateIn) -> PlanRun:
     inputs = await _load_inputs(session, tenant_id, request)
-    beats_baseline, baseline_note = _shadow_summary(inputs)
-    plan, scenarios, ledger, explanations, forecast_rows = await asyncio.to_thread(_run_engine, inputs)
+    (beats_baseline, baseline_note), engine = await asyncio.to_thread(_run_planning, inputs)
+    plan, scenarios, ledger, explanations, forecast_rows = engine
     return await service.persist_plan(
         session,
         tenant_id,
@@ -340,6 +345,10 @@ SHADOW_STEP_DAYS = 7
 def _shadow_summary(inputs: _ExecutionInputs) -> tuple[bool | None, str]:
     """Compare the plan's forecast against a naive reorder rule on the pilot's own history.
 
+    This is a forecast-policy comparison, not the solved plan against the merchant's rule:
+    it runs from the inputs alone, before the solve, so two plans with different cash budgets
+    or seeds on the same inputs share one verdict. Phase 2's plan-versus-baseline criterion
+    needs the selected quantities replayed, which is a separate change.
     Rolling-origin and read-only: at each historical origin both rules order for the coming
     week from the SKU's own stock and economics, and realised contribution decides the
     comparison. A SKU whose history cannot fill a single origin contributes nothing rather
@@ -382,7 +391,8 @@ def _shadow_summary(inputs: _ExecutionInputs) -> tuple[bool | None, str]:
     beats = candidate_total >= baseline_total
     note = (
         f"Shadow comparison over {origins} rolling origins: statistical baseline contribution "
-        f"{candidate_total:.2f} against the naive reorder rule at {baseline_total:.2f}."
+        f"{candidate_total:.2f} against the naive reorder rule at {baseline_total:.2f}. "
+        "This compares forecast policies on history, not the solved plan against the merchant's rule."
     )
     return beats, note
 

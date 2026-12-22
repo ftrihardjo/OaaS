@@ -171,11 +171,11 @@ def _apply_memory_cap(mem_cap_mb: int | None) -> str | None:
         import resource  # noqa: PLC0415
     except ImportError:
         return "memory cap skipped: resource module unavailable on this platform"
-    if not hasattr(resource, "RLIMIT_AS"):
+    if not hasattr(resource, "RLIMIT_AS") or not hasattr(resource, "setrlimit"):
         return "memory cap skipped: RLIMIT_AS unsupported on this platform"
     lim = int(mem_cap_mb) * 1024 * 1024
     try:
-        resource.setrlimit(resource.RLIMIT_AS, (lim, lim))
+        getattr(resource, "setrlimit")(resource.RLIMIT_AS, (lim, lim))
     except (ValueError, OSError) as exc:
         return f"memory cap not applied: {exc!r}"
     return None

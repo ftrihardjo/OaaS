@@ -83,7 +83,7 @@ def test_no_documented_stack_is_brought_up_from_the_backend():
 
 def test_the_sweep_reads_the_blocks_it_claims_to():
     """A block the sweep cannot see, or a walk it cannot follow, would make it vacuous."""
-    pages = {str(page) for page, block in _documented_blocks() if RUNS_COMPOSE.search(block)}
+    pages = {page.as_posix() for page, block in _documented_blocks() if RUNS_COMPOSE.search(block)}
 
     assert "README.md" in pages
     assert "docs/getting-started/installation.md" in pages

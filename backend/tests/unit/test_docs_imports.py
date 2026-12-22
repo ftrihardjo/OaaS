@@ -126,20 +126,23 @@ def _module_path(node: ast.ImportFrom) -> Path | None:
         return candidate.with_suffix(".py") if candidate.parent.is_dir() else None
 
     suffix = "/".join(parts)
-    modules = [path for path in SRC_ROOT.rglob(f"{parts[-1]}.py") if str(path).endswith(f"{suffix}.py")]
-    modules += [path for path in SRC_ROOT.rglob(f"{parts[-1]}/__init__.py") if str(path).endswith(f"{suffix}/__init__.py")]
+    modules = [path for path in SRC_ROOT.rglob(f"{parts[-1]}.py") if path.as_posix().endswith(f"{suffix}.py")]
+    modules += [
+        path for path in SRC_ROOT.rglob(f"{parts[-1]}/__init__.py") if path.as_posix().endswith(f"{suffix}/__init__.py")
+    ]
     if modules:
         return _unique(modules)
 
     holding = "/".join(parts[:-1])
-    holders = [path for path in SRC_ROOT.rglob(parts[-2]) if path.is_dir() and str(path).endswith(holding)]
+    holders = [path for path in SRC_ROOT.rglob(parts[-2]) if path.is_dir() and path.as_posix().endswith(holding)]
     holder = _unique(holders)
 
     return holder / f"{parts[-1]}.py" if holder else None
 
 
 def _dotted(path: Path) -> str:
-    return "src." + str(path.relative_to(SRC_ROOT).with_suffix("")).replace("/__init__", "").replace("/", ".")
+    relative = path.relative_to(SRC_ROOT).with_suffix("").as_posix()
+    return "src." + relative.removesuffix("/__init__").replace("/", ".")
 
 
 def _documented_imports() -> Iterator[tuple[str, ast.ImportFrom, Path]]:
@@ -160,7 +163,7 @@ def _missing(where: str, node: ast.ImportFrom, path: Path) -> list[str]:
         return []
 
     if not path.exists():
-        if LEFT_OUT_PATHS and str(path.relative_to(REPO_ROOT)).startswith(LEFT_OUT_PATHS):
+        if LEFT_OUT_PATHS and path.relative_to(REPO_ROOT).as_posix().startswith(LEFT_OUT_PATHS):
             return []
 
         return [f"{where}: no module {dotted}"]

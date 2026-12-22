@@ -4,6 +4,7 @@ Alembic, a worker or a script reaches the app that way, and ``require_permission
 validates its names at import time, so discovery has to have run by then.
 """
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -23,17 +24,17 @@ def test_a_route_module_imports_on_its_own():
 def _in_a_cold_process(code: str) -> subprocess.CompletedProcess[str]:
     """Run ``code`` in a process that has imported nothing of the app yet."""
     backend = Path(__file__).resolve().parents[4]
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "PYTHONPATH": str(backend),
+        "SECRET_KEY": "test_secret_key_for_tests_with_32_bytes_at_least",
+        "SESSION_BACKEND": "memory",
+        "RATE_LIMITER_BACKEND": "memory",
+    }
+    # Winsock loads its service provider through %SystemRoot%; a stripped environment
+    # on Windows fails `import asyncio` with WinError 10106 before running any code.
+    for name in ("SystemRoot", "windir", "TEMP", "TMP"):
+        if name in os.environ:
+            env[name] = os.environ[name]
 
-    return subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=backend,
-        capture_output=True,
-        text=True,
-        env={
-            "PATH": "/usr/bin:/bin",
-            "PYTHONPATH": str(backend),
-            "SECRET_KEY": "test_secret_key_for_tests_with_32_bytes_at_least",
-            "SESSION_BACKEND": "memory",
-            "RATE_LIMITER_BACKEND": "memory",
-        },
-    )
+    return subprocess.run([sys.executable, "-c", code], cwd=backend, capture_output=True, text=True, env=env)
