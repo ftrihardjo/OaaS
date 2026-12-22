@@ -86,7 +86,9 @@ class PlanCreateIn(EncodableText):
 
     as_of: date
     location_code: str = Field(min_length=1, max_length=64)
-    demand_history: dict[str, list[float]] = Field(min_length=1, description="Daily unit sales per SKU code, oldest first. Not weekly.")
+    demand_history: dict[str, list[float]] = Field(
+        min_length=1, description="Daily unit sales per SKU code, oldest first. Not weekly."
+    )
     stockout_flags: dict[str, list[bool]] | None = None
     horizon_weeks: int = Field(default=8, ge=1, le=26)
     review_days: int = Field(default=7, ge=1, le=28)

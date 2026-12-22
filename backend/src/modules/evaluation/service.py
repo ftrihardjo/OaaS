@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from datetime import date, timedelta
 from uuid import UUID
 
@@ -12,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...engine.evaluation import EvaluationConfig, ForecastFn, evaluate_dataset, evaluation_input_hash
-from ...engine.forecast import ForecastResult, baseline_forecast, naive_forecast
+from ...engine.forecast import baseline_forecast, naive_reference_forecast
 from ...engine.shadow import simulate_shadow_dataset
 from .models import EvaluationMetric, EvaluationRun, ShadowPlanComparison
 
@@ -20,23 +19,10 @@ MAX_SERIES = 500
 MAX_PERIODS = 10_000
 
 
-def _naive_with_interval(values, horizon: int, *, level: float = 0.9) -> ForecastResult:
-    """Use the naive point forecast with a conservative baseline interval."""
-    baseline = baseline_forecast(values, horizon, level=level)
-    point = naive_forecast(values, horizon)
-    width = np_max_nonnegative(baseline.upper - baseline.point)
-    return replace(baseline, point=point, lower=(point - width).clip(min=0), upper=point + width, method="naive")
-
-
-def np_max_nonnegative(values) -> float:
-    # Kept local to avoid making the application service depend on NumPy directly.
-    return max(0.0, *(float(value) for value in values))
-
-
 def default_forecasts(level: float) -> dict[str, ForecastFn]:
     return {
         "statistical-baseline-v1": lambda values, horizon: baseline_forecast(values, horizon, level=level),
-        "naive-v1": lambda values, horizon: _naive_with_interval(values, horizon, level=level),
+        "naive-v1": lambda values, horizon: naive_reference_forecast(values, horizon, level=level),
     }
 
 

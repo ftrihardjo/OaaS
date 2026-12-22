@@ -8,6 +8,7 @@ from src.engine.forecast import (
     evaluate_baseline,
     interval_coverage,
     naive_forecast,
+    naive_reference_forecast,
     pinball_loss,
     rolling_origin,
     seasonal_naive,
@@ -51,6 +52,26 @@ def test_baselines():
     np.testing.assert_array_equal(seasonal_naive([1, 2, 3, 4, 5, 6, 7], 3, 7), [1, 2, 3])
     with pytest.raises(ValueError):
         seasonal_naive([1, 2], 2, 7)
+
+
+def test_naive_reference_is_the_last_value_with_the_baselines_width():
+    """The merchant-rule reference in shadow comparisons: last value forward, intervals as wide
+    as the statistical baseline's and never below zero."""
+    result = naive_reference_forecast([1.0, 2.0, 9.0, 9.0], 3)
+    np.testing.assert_array_equal(result.point, [9.0, 9.0, 9.0])
+    assert result.method == "naive"
+    baseline = baseline_forecast([1.0, 2.0, 9.0, 9.0], 3)
+    width = float(np.max(np.maximum(baseline.upper - baseline.point, 0.0)))
+    np.testing.assert_allclose(result.upper, result.point + width)
+    np.testing.assert_allclose(result.lower, np.maximum(result.point - width, 0.0))
+
+
+def test_naive_reference_lower_bound_is_clipped_at_zero():
+    """A last value smaller than the interval width must not forecast negative demand."""
+    result = naive_reference_forecast([5.0, 4.0, 0.0, 50.0, 1.0], 4)
+    assert result.lower.min() >= 0.0
+    np.testing.assert_array_equal(result.point, np.full(4, 1.0))
+    assert (result.upper >= result.point).all() and (result.lower <= result.point).all()
 
 
 def test_rolling_origin_never_leaks_the_future():

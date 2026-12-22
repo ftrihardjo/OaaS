@@ -20,25 +20,40 @@ HISTORY = (5.0,) * 60
 def _inputs(*, on_hand: float, opening_cash: float) -> _ExecutionInputs:
     lead = lognormal_qf(5.0, 1.5)
     terms = SupplierTerms(
-        "S", mov=0.0, fixed_fee=0.0, payment_term_weeks=0,
-        tiers=(PriceTier(0.0, 0.0),), lead_time=lead,
+        "S",
+        mov=0.0,
+        fixed_fee=0.0,
+        payment_term_weeks=0,
+        tiers=(PriceTier(0.0, 0.0),),
+        lead_time=lead,
     )
     return _ExecutionInputs(
         location_code=LOC,
         as_of=date(2026, 12, 12),
         sku_codes=(CODE,),
         histories={CODE: HISTORY},
-        economics={CODE: SkuEconomics(
-            price=10.0, unit_cost=6.0, leftover_value=6.0,
-            holding_cost=0.1, inventory_position=on_hand,
-        )},
+        economics={
+            CODE: SkuEconomics(
+                price=10.0,
+                unit_cost=6.0,
+                leftover_value=6.0,
+                holding_cost=0.1,
+                inventory_position=on_hand,
+            )
+        },
         supply={CODE: SkuSupply(CODE, "S", 6, 6)},
         suppliers={"S": terms},
         forecasts={CODE: baseline_forecast(HISTORY, WEEKS * 7)},
-        gates={CODE: gate_sku(
-            history_days=_history_days(HISTORY), cost=6.0, supplier="S",
-            moq=6, case_pack=6, lead_time_days=5.0,
-        )},
+        gates={
+            CODE: gate_sku(
+                history_days=_history_days(HISTORY),
+                cost=6.0,
+                supplier="S",
+                moq=6,
+                case_pack=6,
+                lead_time_days=5.0,
+            )
+        },
         action_constraints={(CODE, LOC): (6, 6)},
         cash=CashInputs(opening_cash, 0.0, np.zeros(WEEKS), np.zeros(WEEKS)),
         horizon_weeks=WEEKS,
@@ -76,7 +91,11 @@ def test_history_length_is_days_not_weeks():
     history = (5.0,) * 20
     assert _history_days(history) == 20
     gate = gate_sku(
-        history_days=_history_days(history), cost=6.0, supplier="S",
-        moq=6, case_pack=6, lead_time_days=5.0,
+        history_days=_history_days(history),
+        cost=6.0,
+        supplier="S",
+        moq=6,
+        case_pack=6,
+        lead_time_days=5.0,
     )
     assert gate.state is GateState.INSUFFICIENT_HISTORY

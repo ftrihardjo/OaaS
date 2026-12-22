@@ -85,7 +85,7 @@ namespace_packages = true
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
-module = ["highspy", "pulp"]
+module = ["highspy", "asyncpg"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

@@ -30,7 +30,9 @@ backend/
 │   └── versions/
 ├── scripts/                  # Setup and maintenance scripts
 │   ├── canonicalize_emails.py
+│   ├── check_rls.py          # Proves tenant isolation under the app role
 │   ├── cleanup_api_key_json.py
+│   ├── create_app_role.py    # Creates the non-superuser application role
 │   ├── create_first_superuser.py
 │   ├── create_first_tier.py
 │   ├── create_tables.py
@@ -213,6 +215,8 @@ scripts/
 ├── unlock_account.py         # Clears the login lockout one account is held in
 ├── revoke_scrypt_api_keys.py # Names the API keys still stored as scrypt, revokes them on request
 ├── prune_key_usage.py        # Deletes the API-key usage rows past KEY_USAGE_RETENTION_DAYS
+├── create_app_role.py        # Creates the NOSUPERUSER NOBYPASSRLS login the app should run as
+├── check_rls.py              # Proves no cross-tenant reads and fail-closed tenant context
 └── verify_rls_tenant_context.py # Verifies transaction-local tenant context and RLS
 ```
 

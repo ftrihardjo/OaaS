@@ -17,14 +17,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...engine.contracts import CashInputs, PriceTier, SkuEconomics, SkuSupply, SupplierTerms
+from ...engine.evaluation import EvaluationConfig
 from ...engine.explain import explain_action
-from ...engine.forecast import ForecastResult, baseline_forecast
+from ...engine.forecast import ForecastResult, baseline_forecast, naive_reference_forecast
 from ...engine.imports import GateResult, gate_sku
 from ...engine.ledger import build_ledger
 from ...engine.milp.runner import run_solve
 from ...engine.options import generate_options
 from ...engine.quantile import QuantileFunction
 from ...engine.scenarios import generate_scenarios, protection_demand
+from ...engine.shadow import simulate_shadow_dataset
 from ...engine.synth import lognormal_qf
 from ..catalog.models import (
     CashBudget,
@@ -312,6 +314,7 @@ def _run_engine(inputs: _ExecutionInputs):
 
 async def execute_plan(session: AsyncSession, tenant_id, request: PlanCreateIn) -> PlanRun:
     inputs = await _load_inputs(session, tenant_id, request)
+    beats_baseline, baseline_note = _shadow_summary(inputs)
     plan, scenarios, ledger, explanations, forecast_rows = await asyncio.to_thread(_run_engine, inputs)
     return await service.persist_plan(
         session,
@@ -324,8 +327,64 @@ async def execute_plan(session: AsyncSession, tenant_id, request: PlanCreateIn) 
         explanations=explanations,
         forecasts=forecast_rows,
         action_constraints=dict(inputs.action_constraints),
-        baseline_note="Baseline forecast uses the stored pilot demand history; no historical plan comparison is available yet.",
+        beats_baseline=beats_baseline,
+        baseline_note=baseline_note,
     )
+
+
+SHADOW_HORIZON_DAYS = 7
+SHADOW_MIN_TRAIN_DAYS = 28
+SHADOW_STEP_DAYS = 7
+
+
+def _shadow_summary(inputs: _ExecutionInputs) -> tuple[bool | None, str]:
+    """Compare the plan's forecast against a naive reorder rule on the pilot's own history.
+
+    Rolling-origin and read-only: at each historical origin both rules order for the coming
+    week from the SKU's own stock and economics, and realised contribution decides the
+    comparison. A SKU whose history cannot fill a single origin contributes nothing rather
+    than a guess, and `None` means no SKU could be compared at all. The note states the
+    comparison, so a plan shown as a loss against the rule is a visible trade-off.
+    """
+    config = EvaluationConfig(
+        horizon=SHADOW_HORIZON_DAYS,
+        min_train=SHADOW_MIN_TRAIN_DAYS,
+        step=SHADOW_STEP_DAYS,
+    )
+    candidate = ("statistical-baseline-v1", lambda values, horizon: baseline_forecast(values, horizon))
+    baseline = ("naive-v1", naive_reference_forecast)
+    candidate_total = 0.0
+    baseline_total = 0.0
+    origins = 0
+    for code in inputs.sku_codes:
+        econ = inputs.economics[code]
+        try:
+            rows = simulate_shadow_dataset(
+                {(code, inputs.location_code): inputs.histories[code]},
+                candidate,
+                baseline,
+                config,
+                initial_inventory=max(0.0, float(econ.inventory_position)),
+                unit_cost=float(econ.unit_cost),
+                unit_margin=float(econ.unit_margin),
+            )[(code, inputs.location_code)]
+        except ValueError:
+            continue
+        candidate_total += sum(row.candidate.contribution for row in rows)
+        baseline_total += sum(row.baseline.contribution for row in rows)
+        origins += len(rows)
+    if origins == 0:
+        return None, (
+            "No shadow comparison was possible: no SKU had the "
+            f"{SHADOW_MIN_TRAIN_DAYS} days of history a {SHADOW_HORIZON_DAYS}-day rolling-origin "
+            "evaluation needs. beats_baseline is unset rather than guessed."
+        )
+    beats = candidate_total >= baseline_total
+    note = (
+        f"Shadow comparison over {origins} rolling origins: statistical baseline contribution "
+        f"{candidate_total:.2f} against the naive reorder rule at {baseline_total:.2f}."
+    )
+    return beats, note
 
 
 def _history_days(history: Sequence[float]) -> int:
