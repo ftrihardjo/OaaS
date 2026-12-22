@@ -62,7 +62,7 @@ The current `main` branch contains the framework-independent numerical engine un
 | `modules/ingest/csv_import.py` | CSV parsing into canonical contracts with rejected-row diagnostics and parser dispatch |
 | `modules/ingest/service.py` | Tenant-scoped inventory snapshot upserts for the nightly ingestion task |
 
-The current engine suite contains **534 tests** and reaches **100% coverage** for `src/engine` on the locked environment. The ingest boundary is covered by focused unit tests. The engine suite is pure and does not require a database, Redis, Docker, or a network connection.
+The current engine suite contains **552 tests** and reaches **100% coverage** for `src/engine` on the locked environment. The ingest boundary is covered by focused unit tests. The engine suite is pure and does not require a database, Redis, Docker, or a network connection.
 
 ## Numerical model decisions
 
@@ -84,18 +84,18 @@ The corrected optimization model is the implementation contract.
 
 Current main already provides stable scenario fingerprints, canonical solver snapshot hashes, model versions, subprocess solve fences, golden instances, Lagrangian helpers, ablation tests, and the pure engine test suite.
 
+Landed since the first cut of this list:
+
+- `ScenarioSet.__post_init__` rejects non-3-D daily demand, empty scenario/SKU/horizon axes, non-finite or negative demand, non-finite/negative/fractional/out-of-horizon lead times, and weights that are negative or do not sum to one.
+- `SkuEconomics` rejects non-finite price, unit cost, holding/lost-sale/disposal costs, leftover value, and inventory position, so a NaN or infinity cannot reach the optimizer.
+- Property-based tests prove malformed inputs fail before model construction, including the scenario-array and economics cases above.
+- `backend/scripts/engine_example.py` is the standalone end-to-end example: scenarios, options, a ledger, a plan, and the printed decision explanation.
+- The engine-purity guard fails if the numerical package imports FastAPI, SQLAlchemy, Redis, or a provider SDK.
+- `.github/workflows/tests.yml` enforces the engine-only test command and the 100% coverage gate.
+
 Remaining work:
 
-- Explicitly require `daily.ndim == 3`.
-- Reject empty scenario, SKU, and horizon axes.
-- Reject non-finite or negative demand.
-- Reject non-finite, negative, fractional, and out-of-horizon lead times.
-- Validate finite weights and usable normalization.
-- Extend boundary validation to economic and option fields where a non-finite value could reach the optimizer.
-- Add property-based tests proving malformed inputs fail before model construction.
-- Add a standalone end-to-end example that generates scenarios, options, a ledger, and a plan, then prints the decision explanation.
-- Add an engine-purity guard that fails if the numerical package imports FastAPI, SQLAlchemy, Redis, or provider SDKs.
-- Document and enforce the engine-only test command as a CI job. **Done:** `.github/workflows/tests.yml` enforces the 100% coverage gate.
+- Keep the validation boundary in step with every new economic or option field where a non-finite value could otherwise reach the optimizer.
 
 **Exit criteria:** invalid inputs fail with clear contract errors; the example runs from the locked `uv` environment; the engine suite remains independent of application services; and the test command remains at 100% engine coverage.
 
