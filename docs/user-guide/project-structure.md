@@ -315,7 +315,7 @@ FastAPI's `Depends` is used throughout:
 - **Permission required** — `require_permissions("user.read")` in the route's `dependencies` list
 - **Service instances** — Each module's `routes.py` defines its own `get_<feature>_service()` factory
 
-`infrastructure/dependencies.py` holds the one alias every project has, `AsyncSessionDep`. The aliases that resolve a caller ship with accounts, in `infrastructure/auth/deps.py` — `CurrentUserDep`, `CurrentSuperuserDep`, `OptionalUserDep`, `CurrentPrincipalDep` (the crudauth `Principal`) and `CurrentPermissionsDep` (the caller's effective permissions, resolved once per request).
+`infrastructure/dependencies.py` holds the one alias every project has, `AsyncSessionDep`. The aliases that resolve a caller ship with accounts, in `infrastructure/auth/deps.py` — `CurrentUserDep`, `CurrentSuperUserDep`, `OptionalUserDep`, `CurrentPrincipalDep` (the crudauth `Principal`) and `CurrentPermissionsDep` (the caller's effective permissions, resolved once per request).
 
 ### Configuration
 
