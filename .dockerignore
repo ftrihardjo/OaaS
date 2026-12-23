@@ -12,3 +12,4 @@ nginx/
 docker-compose.yml
 .env
 **/.env
+docker-compose.override.yml

@@ -142,6 +142,7 @@ src/.env
 # Ignore root files:
 /Dockerfile
 /docker-compose.yml
+/docker-compose.override.yml
 
 # Don't ignore files inside of script folder:
 !scripts/*
