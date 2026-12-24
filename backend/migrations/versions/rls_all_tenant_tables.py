@@ -2,7 +2,7 @@
 
 Tables created by metadata.create_all (CREATE_TABLES_ON_STARTUP) carry no policies, and an
 edited migration that was already applied never re-runs. Discovering the set at upgrade time
-covers both, and cannot drift when a new tenant table lands.
+covering both, and cannot drift when a new tenant table lands.
 
 Revision ID: rls_all_tenant_tables
 Revises: 7f4a9c1e2b30

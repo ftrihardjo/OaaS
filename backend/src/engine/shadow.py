@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence, Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from math import ceil
 
@@ -83,15 +83,6 @@ def simulate_replenishment(
         raise ValueError("inventory and economic parameters must be non-negative")
 
     order_qty = int(ceil(max(0.0, float(predicted.sum()) - initial_inventory)))
-    available = float(initial_inventory + order_qty)
-    sold = 0.0
-    for demand in y:
-        period_sold = min(available, float(demand))
-        sold += period_sold
-        available -= period_sold
-    total_demand = float(y.sum())
-    stockout = total_demand - sold
-    service = 1.0 if total_demand == 0 else sold / total_demand
     return _consume(y, order_qty, initial_inventory, unit_cost, unit_margin)
 
 
@@ -227,12 +218,18 @@ def simulate_decided_orders(
                     candidate_model=candidate[0],
                     baseline_model=baseline[0],
                     candidate=simulate_order(
-                        actual, candidate[1][origin],
-                        initial_inventory=initial_inventory, unit_cost=unit_cost, unit_margin=unit_margin,
+                        actual,
+                        candidate[1][origin],
+                        initial_inventory=initial_inventory,
+                        unit_cost=unit_cost,
+                        unit_margin=unit_margin,
                     ),
                     baseline=simulate_order(
-                        actual, baseline[1][origin],
-                        initial_inventory=initial_inventory, unit_cost=unit_cost, unit_margin=unit_margin,
+                        actual,
+                        baseline[1][origin],
+                        initial_inventory=initial_inventory,
+                        unit_cost=unit_cost,
+                        unit_margin=unit_margin,
                     ),
                 )
             )
