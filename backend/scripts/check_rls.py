@@ -8,6 +8,7 @@ and no reads at all when the tenant is unset.
 
 import asyncio
 import os
+import sys
 import uuid
 
 import asyncpg
@@ -29,8 +30,18 @@ ORDER BY c.relname
 """
 
 
+def _require(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        sys.exit(f"{name} is not set; see this script's docstring for the two URLs it needs")
+    return value
+
+
 async def main() -> int:
-    owner = await asyncpg.connect(os.environ["OWNER_DATABASE_URL"])
+    owner = await asyncpg.connect(_require("OWNER_DATABASE_URL"))
+    if not await owner.fetchval("SELECT 1 FROM pg_roles WHERE rolname = 'oaas_app'"):
+        print("role oaas_app does not exist; run scripts/create_app_role.py first")
+        return 1
     try:
         rows = await owner.fetch(GAPS)
     finally:
@@ -41,7 +52,7 @@ async def main() -> int:
     else:
         print(f"all {len(rows)} tenant-scoped tables have RLS enabled, forced, and a policy")
 
-    app = await asyncpg.connect(os.environ["APP_DATABASE_URL"])
+    app = await asyncpg.connect(_require("APP_DATABASE_URL"))
     failures = 0
     try:
         stranger = str(uuid.uuid4())
