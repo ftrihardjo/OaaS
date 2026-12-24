@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 
 from src.engine.evaluation import EvaluationConfig
@@ -37,9 +36,7 @@ def test_negative_economics_are_refused():
 
 def test_decided_replay_reports_both_sides_and_the_delta():
     series = {("A", "L1"): [1.0] * 8}
-    out = simulate_decided_orders(
-        series, ("plan", {4: 4, 5: 4, 6: 4}), ("merchant", {4: 0, 5: 0, 6: 0}), CONFIG
-    )[("A", "L1")]
+    out = simulate_decided_orders(series, ("plan", {4: 4, 5: 4, 6: 4}), ("merchant", {4: 0, 5: 0, 6: 0}), CONFIG)[("A", "L1")]
     assert len(out) == 3
     assert all(r.candidate.stockout_units < r.baseline.stockout_units for r in out)
     assert out[0].as_dict()["delta"]["spend"] > 0
